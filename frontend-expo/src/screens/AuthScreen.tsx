@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 // import dotenv from 'dotenv';
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -20,6 +21,7 @@ export default function AuthScreen() {
   const [mode, setMode] = useState<AuthMode>('login');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
+  const [userName, setUserName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -29,6 +31,7 @@ export default function AuthScreen() {
   const isSignupValid =
     firstName.length > 0 &&
     lastName.length > 0 &&
+    userName.length > 0 &&
     email.length > 0 &&
     password.length >= 8 &&
     password === confirmPassword;
@@ -47,6 +50,7 @@ export default function AuthScreen() {
       "signup": {
           firstName: firstName,
           lastName: lastName,
+          userName: userName,
           email: email,
           password: password,
           confirmPassword: confirmPassword
@@ -65,7 +69,14 @@ export default function AuthScreen() {
       },
       body: JSON.stringify(bodyMapping[mode])
     }).then(res => {
-
+      console.log(res)
+      if (mode === 'signup' && res.status === 201) {
+        Alert.alert(
+          'Account Created',
+          'Your account was created successfully. Please sign in.',
+          [{ text: 'OK', onPress: () => switchMode('login') }]
+        );
+      }
     }).catch(err => {
       console.log(err)
     })
@@ -83,6 +94,7 @@ export default function AuthScreen() {
   const resetForm = () => {
     setFirstName('');
     setLastName('');
+    setUserName('');
     setEmail('');
     setPassword('');
     setConfirmPassword('');
@@ -148,6 +160,17 @@ export default function AuthScreen() {
                 />
               </View>
             </View>
+
+            <Text style={styles.label}>USERNAME</Text>
+            <TextInput
+              style={styles.input}
+              placeholder="Enter your username"
+              placeholderTextColor={colors.border2}
+              value={userName}
+              onChangeText={setUserName}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
           </>
         )}
 
@@ -238,15 +261,17 @@ export default function AuthScreen() {
           <Text style={styles.oauthLabel}>Continue with Google</Text>
         </Pressable>
 
-        <Pressable
-          style={({pressed}) => [
-            styles.oauthBtn,
-            pressed && styles.oauthBtnPressed,
-          ]}
-          onPress={handleAppleAuth}>
-          <Ionicons name="logo-apple" size={20} color={colors.text} style={styles.oauthIconWrap} />
-          <Text style={styles.oauthLabel}>Continue with Apple</Text>
-        </Pressable>
+        {Platform.OS === 'ios' && (
+          <Pressable
+            style={({pressed}) => [
+              styles.oauthBtn,
+              pressed && styles.oauthBtnPressed,
+            ]}
+            onPress={handleAppleAuth}>
+            <Ionicons name="logo-apple" size={20} color={colors.text} style={styles.oauthIconWrap} />
+            <Text style={styles.oauthLabel}>Continue with Apple</Text>
+          </Pressable>
+        )}
 
         
 

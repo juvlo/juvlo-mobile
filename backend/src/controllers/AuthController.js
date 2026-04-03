@@ -29,9 +29,10 @@ const loginWithDefaultAuth = (req, res) => {
 
 const registerWithDefaultAuth = async (req, res) => {
     try {
-        const { firstName, lastName, email, password, confirmPassword } = req.body;
+        const { firstName, lastName, userName, email, password, confirmPassword } = req.body;
+        console.log("register")
 
-        if (!firstName || !lastName || !email || !password || !confirmPassword) {
+        if (!firstName || !lastName || !userName || !email || !password || !confirmPassword) {
             return res.status(400).json({ message: "All fields are required" });
         }
 
@@ -51,18 +52,37 @@ const registerWithDefaultAuth = async (req, res) => {
             return res.status(409).json({ message: "An account with this email already exists" });
         }
 
-        const hashedPassword = await bcrypt.hash(password, 10);
-
-        const account = await prisma.account.create({
-            data: {
-                firstName,
-                lastName,
-                email,
-                password: hashedPassword,
-            }
+        const existingProfile = await prisma.profile.findUnique({
+            where: { userName }
         });
 
-        console.log("account created")
+        if (existingProfile) {
+            return res.status(409).json({ message: "This username is already taken" });
+        }
+
+        const hashedPassword = await bcrypt.hash(password, 10);
+
+        const account = await prisma.$transaction(async (tx) => {
+            const newAccount = await tx.account.create({
+                data: {
+                    firstName,
+                    lastName,
+                    email,
+                    password: hashedPassword,
+                }
+            });
+
+            await tx.profile.create({
+                data: {
+                    userName,
+                    accountId: newAccount.id,
+                }
+            });
+
+            return newAccount;
+        });
+
+        console.log("account and profile created")
 
         res.status(201).json({
             message: "Account created successfully",
@@ -75,7 +95,6 @@ const registerWithDefaultAuth = async (req, res) => {
             }
         });
     } catch (error) {
-        // console.log("account created")
         console.error("Registration error:", error);
         res.status(500).json({ message: "Internal server error" });
     }
