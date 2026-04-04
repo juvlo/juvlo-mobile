@@ -33,7 +33,7 @@ const loginWithDefaultAuth = async ({ email, password }) => {
     }
 
     const token = jwt.sign(
-        { accountId: account.id, email: account.email },
+        { accountId: account.id, profileId: account.profile?.id, email: account.email },
         JWT_SECRET,
         { expiresIn: '7d' }
     );
@@ -91,7 +91,7 @@ const registerWithDefaultAuth = async ({ firstName, lastName, userName, email, p
         return { status: 409, data: { message: "This username is already taken" } };
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(password, 12);
 
     await prisma.$transaction(async (tx) => {
         const newAccount = await tx.account.create({
