@@ -92,7 +92,7 @@ See TECHNICAL_DESIGN.md for full field definitions and relationships.
 
 ### Auth
 ```
-POST   /api/auth/register
+POST   /api/auth/signup
 POST   /api/auth/login
 POST   /api/auth/google
 POST   /api/auth/apple
