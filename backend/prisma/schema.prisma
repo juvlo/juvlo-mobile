@@ -1,0 +1,203 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Get a free hosted Postgres database in seconds: `npx create-db`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Account {
+  id        Int      @id @default(autoincrement())
+  firstName String
+  lastName  String
+  email     String   @unique
+  password  String?
+  googleId  String?  @unique
+  appleId   String?  @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  profile Profile?
+}
+
+model Profile {
+  id            Int      @id @default(autoincrement())
+  userName      String   @unique
+  accountId     Int      @unique
+  account       Account  @relation(fields: [accountId], references: [id])
+  rank          Int?
+  wins          Int      @default(0)
+  gamesPlayed   Int      @default(0)
+  winRate       Float    @default(0.0)
+  bestStreak    Int      @default(0)
+  currentStreak Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  hostedSessions        GameSession[]
+  sessionParticipations SessionParticipant[]
+  gameResults           GameResult[]         @relation("GameResultWinner")
+  playerGameRecords     PlayerGameRecord[]
+  sentInvites           GameInvite[]         @relation("InviteSender")
+  receivedInvites       GameInvite[]         @relation("InviteReceiver")
+  friendRequestsSent    Friendship[]         @relation("FriendRequester")
+  friendRequestsReceived Friendship[]        @relation("FriendAddressee")
+}
+
+// --- Enums ---
+
+enum SessionStatus {
+  OPEN
+  INPROGRESS
+  CANCELLED
+  CLOSED
+}
+
+enum SessionVisibility {
+  PUBLIC
+  FRIENDS_ONLY
+  INVITE_ONLY
+}
+
+enum PriceDest {
+  TO_HOST
+  TO_VENUE
+}
+
+enum ParticipantStatus {
+  INVITED
+  JOINED
+  LEFT
+  KICKED
+  DNF
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  REFUNDED
+}
+
+enum GameResultEnum {
+  WIN
+  LOSS
+  DRAW
+  DNF
+}
+
+enum InviteStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+enum FriendshipStatus {
+  PENDING
+  ACCEPTED
+  BLOCKED
+}
+
+// --- Models ---
+
+model GameSession {
+  id             Int               @id @default(autoincrement())
+  title          String
+  type           String
+  location       String
+  latitude       Float?
+  longitude      Float?
+  status         SessionStatus     @default(OPEN)
+  visibility     SessionVisibility @default(PUBLIC)
+  hostId         Int
+  host           Profile           @relation(fields: [hostId], references: [id])
+  price          Float             @default(0)
+  priceDest      PriceDest?
+  spotsAvailable Int
+  spotsFilled    Int               @default(0)
+  startTime      DateTime
+  endTime        DateTime?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  participants    SessionParticipant[]
+  gameResult      GameResult?
+  playerRecords   PlayerGameRecord[]
+  invites         GameInvite[]
+}
+
+model SessionParticipant {
+  id            Int               @id @default(autoincrement())
+  gameSessionId Int
+  gameSession   GameSession       @relation(fields: [gameSessionId], references: [id])
+  profileId     Int
+  profile       Profile           @relation(fields: [profileId], references: [id])
+  status        ParticipantStatus @default(JOINED)
+  joinedAt      DateTime          @default(now())
+  leftAt        DateTime?
+  paymentStatus PaymentStatus     @default(PENDING)
+  inviteId      Int?
+  invite        GameInvite?       @relation(fields: [inviteId], references: [id])
+  createdAt     DateTime          @default(now())
+
+  @@unique([gameSessionId, profileId])
+}
+
+model GameResult {
+  id             Int         @id @default(autoincrement())
+  gameSessionId  Int         @unique
+  gameSession    GameSession @relation(fields: [gameSessionId], references: [id])
+  winnerId       Int
+  winner         Profile     @relation("GameResultWinner", fields: [winnerId], references: [id])
+  comment        String?
+  confirmedByAll Boolean     @default(false)
+  loggedAt       DateTime    @default(now())
+  createdAt      DateTime    @default(now())
+}
+
+model PlayerGameRecord {
+  id            Int            @id @default(autoincrement())
+  gameSessionId Int
+  gameSession   GameSession    @relation(fields: [gameSessionId], references: [id])
+  profileId     Int
+  profile       Profile        @relation(fields: [profileId], references: [id])
+  result        GameResultEnum
+  confirmed     Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+
+  @@unique([gameSessionId, profileId])
+}
+
+model GameInvite {
+  id               Int          @id @default(autoincrement())
+  gameSessionId    Int
+  gameSession      GameSession  @relation(fields: [gameSessionId], references: [id])
+  invitedById      Int
+  invitedBy        Profile      @relation("InviteSender", fields: [invitedById], references: [id])
+  invitedProfileId Int
+  invitedProfile   Profile      @relation("InviteReceiver", fields: [invitedProfileId], references: [id])
+  status           InviteStatus @default(PENDING)
+  createdAt        DateTime     @default(now())
+  respondedAt      DateTime?
+
+  participants SessionParticipant[]
+
+  @@unique([gameSessionId, invitedProfileId])
+}
+
+model Friendship {
+  id          Int              @id @default(autoincrement())
+  requesterId Int
+  requester   Profile          @relation("FriendRequester", fields: [requesterId], references: [id])
+  addresseeId Int
+  addressee   Profile          @relation("FriendAddressee", fields: [addresseeId], references: [id])
+  status      FriendshipStatus @default(PENDING)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  @@unique([requesterId, addresseeId])
+}

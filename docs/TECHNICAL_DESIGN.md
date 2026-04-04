@@ -70,11 +70,12 @@ One-to-one with Profile. Handles authentication and identity.
 ```
 Account
   id:            INT PRIMARY KEY
-  userName:      VARCHAR UNIQUE NOT NULL
   firstName:     VARCHAR NOT NULL
   lastName:      VARCHAR NOT NULL
   email:         VARCHAR UNIQUE NOT NULL
   password:      VARCHAR (hashed, null if OAuth only)
+  googleId: VARCHAR nullable UNIQUE 
+  appleId:  VARCHAR nullable UNIQUE
   createdAt:     TIMESTAMP
   updatedAt:     TIMESTAMP
 ```
@@ -85,6 +86,7 @@ One-to-one with Account. Holds all game stats. Stats are cached here for fast le
 ```
 Profile
   id:              INT PRIMARY KEY
+  userName:      VARCHAR UNIQUE NOT NULL
   accountId:       INT FK → Account
   rank:            INT (deferred)
   wins:            INT DEFAULT 0

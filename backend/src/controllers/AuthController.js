@@ -1,0 +1,46 @@
+import * as authService from '../services/authService.js';
+
+const loginWithApple = (req, res) => {
+    res.json({ message: "login with Apple" })
+}
+
+const loginWithGoogle = (req, res) => {
+    res.json({ message: "login with Google" })
+}
+
+const registerWithGoogle = (req, res) => {
+    res.json({ message: "register with Google" })
+}
+
+const registerWithApple = (req, res) => {
+    res.json({ message: "register with Apple" })
+}
+
+const loginWithDefaultAuth = async (req, res) => {
+    try {
+        const result = await authService.loginWithDefaultAuth(req.body);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error("Login error:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+}
+
+const registerWithDefaultAuth = async (req, res) => {
+    try {
+        const result = await authService.registerWithDefaultAuth(req.body);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error("Registration error:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+}
+
+export {
+    loginWithApple,
+    loginWithGoogle,
+    registerWithGoogle,
+    registerWithApple,
+    loginWithDefaultAuth,
+    registerWithDefaultAuth
+}
