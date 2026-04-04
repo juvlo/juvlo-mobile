@@ -11,14 +11,17 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import {SafeAreaView} from 'react-native-safe-area-context';
 import {Ionicons} from '@expo/vector-icons';
 import Svg, {Path} from 'react-native-svg';
 import {colors} from '../theme';
 import {styles} from './styles/AuthScreenStyles';
+import {useAuth} from '../context/AuthContext';
 
 type AuthMode = 'login' | 'signup';
 
 export default function AuthScreen() {
+  const {login} = useAuth();
   const [mode, setMode] = useState<AuthMode>('login');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -87,7 +90,7 @@ export default function AuthScreen() {
           [{ text: 'OK', onPress: () => switchMode('login') }]
         );
       } else {
-        // TODO: store token + profile and navigate to home
+        await login(data.token, data.account, data.profile);
         console.log('Login successful:', data);
       }
     }).catch(err => {
@@ -122,8 +125,9 @@ export default function AuthScreen() {
   };
 
   return (
+    <SafeAreaView style={styles.container} edges={['top']}>
     <KeyboardAvoidingView
-      style={styles.container}
+      style={{flex: 1}}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView
         contentContainerStyle={styles.scroll}
@@ -313,5 +317,6 @@ export default function AuthScreen() {
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
