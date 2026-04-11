@@ -14,6 +14,7 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {Ionicons} from '@expo/vector-icons';
 import Svg, {Path} from 'react-native-svg';
+import { useRouter } from 'expo-router';
 import {colors} from '../theme';
 import {styles} from './styles/AuthScreenStyles';
 import {useAuth} from '../context/AuthContext';
@@ -22,6 +23,7 @@ type AuthMode = 'login' | 'signup';
 
 export default function AuthScreen() {
   const {login} = useAuth();
+  const router = useRouter();
   const [mode, setMode] = useState<AuthMode>('login');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -92,6 +94,8 @@ export default function AuthScreen() {
       } else {
         await login(data.token, data.account, data.profile);
         console.log('Login successful:', data);
+        // Navigate to tabs after successful login
+        router.replace('/(tabs)');
       }
     }).catch(err => {
       console.log(err)

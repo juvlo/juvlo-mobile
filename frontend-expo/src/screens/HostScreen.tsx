@@ -23,6 +23,9 @@ type ActiveSessionData = {
     spotsAvailable: number;
     spotsFilled: number;
     startTime: string;
+    price: number;
+    priceDest: 'TO_HOST' | 'TO_VENUE' | null;
+    visibility: Visibility;
     host: {id: number; userName: string};
     participants: {profile: {id: number; userName: string}}[];
   };
@@ -48,6 +51,7 @@ export default function HostScreen() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [showModal, setShowModal] = useState(false);
+  const [isEditMode, setIsEditMode] = useState(false);
 
   // Form state
   const [title, setTitle] = useState('');
@@ -113,6 +117,107 @@ export default function HostScreen() {
     setVisibility('PUBLIC');
   };
 
+  const handleCancel = () => {
+    Alert.alert(
+      'Cancel Session',
+      'Are you sure you want to cancel this session? This cannot be undone.',
+      [
+        {text: 'No', style: 'cancel'},
+        {
+          text: 'Cancel Session',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const res = await fetch(
+                `${apiUrl}/api/sessions/${activeSession!.session.id}/status`,
+                {
+                  method: 'PATCH',
+                  headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${token}`,
+                  },
+                  body: JSON.stringify({status: 'CANCELLED'}),
+                },
+              );
+              const {json, text} = await parseApiResponse(res);
+              if (!res.ok) {
+                Alert.alert(
+                  'Error',
+                  json?.message || `Could not cancel session: ${text.slice(0, 200)}`,
+                );
+                return;
+              }
+              fetchActiveSession();
+            } catch (e: any) {
+              Alert.alert('Error', e.message);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleOpenEdit = () => {
+    if (!activeSession) return;
+    const {session} = activeSession;
+    setTitle(session.title);
+    setType(session.type);
+    setLocation(session.location);
+    setSpotsAvailable(String(session.spotsAvailable));
+    setStartTime(new Date(session.startTime));
+    setPrice(session.price > 0 ? String(session.price) : '');
+    setPriceDest(session.priceDest ?? 'TO_HOST');
+    setVisibility(session.visibility);
+    setIsEditMode(true);
+    setShowModal(true);
+  };
+
+  const handleCloseModal = () => {
+    setShowModal(false);
+    if (isEditMode) {
+      setIsEditMode(false);
+      resetForm();
+    }
+  };
+
+  const handleUpdate = async () => {
+    if (!activeSession) return;
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${apiUrl}/api/sessions/${activeSession.session.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          title: title.trim(),
+          type: type.trim(),
+          location: location.trim(),
+          spotsAvailable: parseInt(spotsAvailable),
+          startTime: startTime!.toISOString(),
+          price: price ? parseFloat(price) : 0,
+          priceDest: price ? priceDest : undefined,
+          visibility,
+        }),
+      });
+      const {json, text} = await parseApiResponse(res);
+      if (!res.ok) {
+        Alert.alert('Error', json?.message || `Could not update session: ${text.slice(0, 200)}`);
+        return;
+      }
+      setShowModal(false);
+      setIsEditMode(false);
+      resetForm();
+      Alert.alert('Game Updated', `"${json.session.title}" has been updated.`);
+      fetchActiveSession();
+    } catch (e: any) {
+      Alert.alert('Error', e.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleCreate = async () => {
     setSubmitting(true);
     try {
@@ -160,30 +265,30 @@ export default function HostScreen() {
     return <ErrorState error={error} onRetry={fetchActiveSession} />;
   }
 
-  // Active session → show session card
-  if (activeSession) {
-    return (
-      <SafeAreaView style={styles.container} edges={['top']}>
-        <View style={styles.header}>
-          <Text style={styles.title}>Host</Text>
-          <Text style={styles.subtitle}>You have an active session</Text>
-        </View>
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}>
-          <ActiveSessionCard activeSession={activeSession} />
-        </ScrollView>
-      </SafeAreaView>
-    );
-  }
-
-  // No active session → show empty state with modal
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      <EmptyState onHostGame={() => setShowModal(true)} />
+      {activeSession ? (
+        <>
+          <View style={styles.header}>
+            <Text style={styles.title}>Host</Text>
+            <Text style={styles.subtitle}>You have an active session</Text>
+          </View>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.scrollContent}>
+            <ActiveSessionCard
+              activeSession={activeSession}
+              onEdit={handleOpenEdit}
+              onCancel={handleCancel}
+            />
+          </ScrollView>
+        </>
+      ) : (
+        <EmptyState onHostGame={() => setShowModal(true)} />
+      )}
       <HostGameModal
         showModal={showModal}
-        onClose={() => setShowModal(false)}
+        onClose={handleCloseModal}
         title={title}
         setTitle={setTitle}
         type={type}
@@ -209,6 +314,8 @@ export default function HostScreen() {
         canSubmit={canSubmit}
         submitting={submitting}
         handleCreate={handleCreate}
+        isEditMode={isEditMode}
+        handleUpdate={handleUpdate}
       />
     </SafeAreaView>
   );

@@ -71,10 +71,33 @@ const getActiveSession = async (req, res) => {
     }
 };
 
+const updateOpenSession = async (req, res) => {
+    try {
+        const sessionId = parseInt(req.params.id);
+        if (isNaN(sessionId)) {
+            return res.status(400).json({ message: "Invalid session ID" });
+        }
+        const profileId = req.user.profileId;
+        const result = await sessionService.updateOpenSession(sessionId, profileId, req.body);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error("Update open session error:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+}
+
+const cancelSession = (req, res) => {
+    const profileId = req.user.profileId;
+    const sessionId = req.params.id;
+
+}
+
 export {
     createSession,
     getNearbySessions,
     getSessionById,
     updateSessionStatus,
     getActiveSession,
+    updateOpenSession,
+    cancelSession
 };

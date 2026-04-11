@@ -144,6 +144,52 @@ export const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
 
+  /* ── Card Actions (Edit / Cancel) ── */
+  actionsRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    paddingTop: spacing.sm,
+    marginTop: spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  editBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+    borderColor: colors.accent,
+  },
+  editBtnText: {
+    fontSize: fontSizes.sm,
+    fontWeight: '700',
+    color: colors.accent,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  cancelSessionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+    borderColor: colors.red,
+  },
+  cancelSessionBtnText: {
+    fontSize: fontSizes.sm,
+    fontWeight: '700',
+    color: colors.red,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+
   /* ── Empty State ── */
   emptyWrap: {
     flex: 1,

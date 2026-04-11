@@ -55,6 +55,8 @@ interface HostGameModalProps {
   canSubmit: boolean;
   submitting: boolean;
   handleCreate: () => void;
+  isEditMode?: boolean;
+  handleUpdate?: () => void;
 }
 
 export default function HostGameModal({
@@ -85,6 +87,8 @@ export default function HostGameModal({
   canSubmit,
   submitting,
   handleCreate,
+  isEditMode = false,
+  handleUpdate,
 }: HostGameModalProps) {
   const slideAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
   const overlayAnim = useRef(new Animated.Value(0)).current;
@@ -155,8 +159,8 @@ export default function HostGameModal({
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.sheetScroll}
             bounces={false}>
-            <Text style={styles.sheetTitle}>Host a Game</Text>
-            <Text style={styles.sheetSub}>Fill in the details and go live</Text>
+            <Text style={styles.sheetTitle}>{isEditMode ? 'Edit Game' : 'Host a Game'}</Text>
+            <Text style={styles.sheetSub}>{isEditMode ? 'Update your session details' : 'Fill in the details and go live'}</Text>
 
             {/* Title */}
             <View style={styles.inputGroup}>
@@ -412,11 +416,11 @@ export default function HostGameModal({
                 (!canSubmit || submitting) && styles.submitBtnDisabled,
               ]}
               disabled={!canSubmit || submitting}
-              onPress={handleCreate}>
+              onPress={isEditMode ? handleUpdate : handleCreate}>
               {submitting ? (
                 <ActivityIndicator color={colors.white} size="small" />
               ) : (
-                <Text style={styles.submitBtnText}>Post Game 🎲</Text>
+                <Text style={styles.submitBtnText}>{isEditMode ? 'Save Changes' : 'Post Game 🎲'}</Text>
               )}
             </Pressable>
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import {Text, View} from 'react-native';
+import {Pressable, Text, View} from 'react-native';
 import {Ionicons} from '@expo/vector-icons';
 import {colors} from '../../theme';
 import {styles} from '../../screens/styles/HostScreenStyles';
@@ -15,6 +15,9 @@ type ActiveSessionData = {
     spotsAvailable: number;
     spotsFilled: number;
     startTime: string;
+    price: number;
+    priceDest: 'TO_HOST' | 'TO_VENUE' | null;
+    visibility: 'PUBLIC' | 'FRIENDS_ONLY' | 'INVITE_ONLY';
     host: {id: number; userName: string};
     participants: {profile: {id: number; userName: string}}[];
   };
@@ -50,9 +53,11 @@ function formatTime(iso: string) {
 
 interface ActiveSessionCardProps {
   activeSession: ActiveSessionData;
+  onEdit?: () => void;
+  onCancel?: () => void;
 }
 
-export default function ActiveSessionCard({activeSession}: ActiveSessionCardProps) {
+export default function ActiveSessionCard({activeSession, onEdit, onCancel}: ActiveSessionCardProps) {
   if (!activeSession) return null;
   const {role, session} = activeSession;
   const isInProgress = session.status === 'INPROGRESS';
@@ -109,6 +114,23 @@ export default function ActiveSessionCard({activeSession}: ActiveSessionCardProp
             </View>
           ))}
         </View>
+
+        {role === 'host' && (
+          <View style={styles.actionsRow}>
+            {!isInProgress && onEdit && (
+              <Pressable style={styles.editBtn} onPress={onEdit}>
+                <Ionicons name="pencil-outline" size={14} color={colors.accent} />
+                <Text style={styles.editBtnText}>Edit</Text>
+              </Pressable>
+            )}
+            {onCancel && (
+              <Pressable style={styles.cancelSessionBtn} onPress={onCancel}>
+                <Ionicons name="close-circle-outline" size={14} color={colors.red} />
+                <Text style={styles.cancelSessionBtnText}>Cancel</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
       </View>
     </View>
   );

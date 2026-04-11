@@ -187,6 +187,8 @@ const updateSessionStatus = async (sessionId, profileId, newStatus) => {
         data: updateData,
         include: {
             host: { select: { id: true, userName: true } },
+
+            
             participants: {
                 where: { status: 'JOINED' },
                 include: { profile: { select: { id: true, userName: true } } }
@@ -197,10 +199,62 @@ const updateSessionStatus = async (sessionId, profileId, newStatus) => {
     return { status: 200, data: { message: "Session status updated", session: updated } };
 };
 
+const updateOpenSession = async (sessionId, profileId, body) => {
+    const session = await prisma.gameSession.findUnique({
+        where: { id: sessionId }
+    });
+
+    if (!session) {
+        return { status: 404, data: { message: "Session not found" } };
+    }
+
+    if (session.hostId !== profileId) {
+        return { status: 403, data: { message: "Only the host can edit this session" } };
+    }
+
+    if (session.status !== 'OPEN') {
+        return { status: 400, data: { message: "Only OPEN sessions can be edited" } };
+    }
+
+    const { title, type, location, spotsAvailable, startTime, price, priceDest, visibility } = body;
+
+    if (spotsAvailable !== undefined && spotsAvailable < session.spotsFilled) {
+        return { status: 400, data: { message: `Cannot reduce spots below current player count (${session.spotsFilled})` } };
+    }
+
+    const updated = await prisma.gameSession.update({
+        where: { id: sessionId },
+        data: {
+            ...(title !== undefined && { title }),
+            ...(type !== undefined && { type }),
+            ...(location !== undefined && { location }),
+            ...(spotsAvailable !== undefined && { spotsAvailable }),
+            ...(startTime !== undefined && { startTime: new Date(startTime) }),
+            ...(price !== undefined && { price }),
+            ...(priceDest !== undefined && { priceDest }),
+            ...(visibility !== undefined && { visibility }),
+        },
+        include: {
+            host: { select: { id: true, userName: true } },
+            participants: {
+                where: { status: 'JOINED' },
+                include: { profile: { select: { id: true, userName: true } } }
+            }
+        }
+    });
+
+    return { status: 200, data: { message: "Session updated", session: updated } };
+};
+
+const cancleSession = (id) => {
+
+}
+
 export {
     getActiveSession,
     createSession,
     getSessionById,
     getNearbySessions,
     updateSessionStatus,
+    updateOpenSession
 };

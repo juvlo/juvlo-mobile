@@ -1,0 +1,35 @@
+{
+    'timestamp_timestamp': '2026-04-06T16:50:00Z',
+    'metadata_satellite_id_satellite_id': 'AST-ALPHA-5',
+    'metadata_orbit_stage_orbit_stage': 'geostationary',
+    'telemetry_power_system_battery_v_battery_v': 28.4,
+    'telemetry_power_system_solar_array_current_solar_array_current': 12.1,
+    'telemetry_sensors_0_id_id': 'temp_01',
+    'telemetry_sensors_0_value_value': 45.2,
+    telemetry_sensors_1_id_id': 'temp_02',
+    'telemetry_sensors_1_value_value': 48.7
+}
+
+{
+    'timestamp_': '2026-04-06T16:50:00Z', 
+    'metadata_satellite_id_': 'AST-ALPHA-5',
+    'metadata_orbit_stage_': 'geostationary',
+    'telemetry_power_system_battery_v_': 28.4,
+    'telemetry_power_system_solar_array_current_': 12.1,
+    'telemetry_sensors_0_id_': 'temp_01',
+    'telemetry_sensors_0_value_': 45.2,
+    'telemetry_sensors_1_id_': 'temp_02',
+    'telemetry_sensors_1_value_': 48.7
+}
+
+{
+    'timestamp': '2026-04-06T16:50:00Z',
+    'metadata_satellite_id': 'AST-ALPHA-5',
+    'metadata_orbit_stage': 'geostationary',
+    'telemetry_power_system_battery_v': 28.4,
+    'telemetry_power_system_solar_array_current': 12.1,
+    'telemetry_sensors_0_id': 'temp_01',
+    'telemetry_sensors_0_value': 45.2,
+    'telemetry_sensors_1_id': 'temp_02',
+    'telemetry_sensors_1_value': 48.7
+}
