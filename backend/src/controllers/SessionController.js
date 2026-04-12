@@ -16,7 +16,8 @@ const createSession = async (req, res) => {
 
 const getNearbySessions = async (req, res) => {
     try {
-        const result = await sessionService.getNearbySessions(req.query);
+        const profileId = req.user.profileId;
+        const result = await sessionService.getNearbySessions(profileId, req.query);
         res.status(result.status).json(result.data);
     } catch (error) {
         console.error("Get sessions error:", error);

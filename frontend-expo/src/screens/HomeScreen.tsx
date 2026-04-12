@@ -1,5 +1,6 @@
-import React, {useState} from 'react';
+import React, {useState, useEffect, useCallback, useRef} from 'react';
 import {
+  ActivityIndicator,
   Pressable,
   ScrollView,
   Text,
@@ -7,40 +8,133 @@ import {
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {useRouter} from 'expo-router';
+import {useRouter, useFocusEffect} from 'expo-router';
 import {Ionicons} from '@expo/vector-icons';
 import {colors} from '../theme';
 import {styles} from './styles/HomeScreenStyles';
 import {useAuth} from '../context/AuthContext';
+import {useLocation} from '../context/LocationContext';
+import FilterSheet, {DEFAULT_FILTERS, Filters, hasActiveFilters} from '../components/HomeScreen/FilterSheet';
 
-const MOCK_GAMES = [
-  {id: 1, game: 'Catan', host: 'Alex M.', distance: '0.3 mi', time: 'Tonight 7pm', players: 3, max: 6, emoji: '🏝️', price: 10, address: 'The Nook Café, Fremont'},
-  {id: 2, game: 'Poker', host: 'Jordan K.', distance: '0.7 mi', time: 'Fri 8pm', players: 4, max: 8, emoji: '🃏', price: 20, address: "Jordan's Place, Fremont"},
-  {id: 3, game: 'Chess', host: 'Sam R.', distance: '1.1 mi', time: 'Now', players: 1, max: 2, emoji: '♟️', price: null, address: 'Central Park, Fremont'},
-  {id: 4, game: 'MTG Draft', host: 'Priya S.', distance: '2.0 mi', time: 'Sun 2pm', players: 6, max: 8, emoji: '⚡', price: 15, address: "Priya's Game Room, Fremont"},
-  {id: 5, game: 'D&D', host: 'Cole W.', distance: '2.3 mi', time: 'Sat 6pm', players: 4, max: 6, emoji: '🐉', price: 5, address: "Dragon's Lair LGS, Fremont"},
-  {id: 6, game: 'Codenames', host: 'Maya L.', distance: '0.9 mi', time: 'Tomorrow 3pm', players: 2, max: 8, emoji: '🕵️', price: null, address: 'Brew & Board, Fremont'},
-];
+type Session = {
+  id: number;
+  title: string;
+  type: string;
+  location: string;
+  status: string;
+  price: number;
+  spotsAvailable: number;
+  spotsFilled: number;
+  startTime: string;
+  host: {id: number; userName: string};
+  participants: {profileId: number}[];
+};
 
-const SOON_TIMES = ['Now', 'Tonight 7pm', 'Tomorrow 3pm'];
+const GAME_EMOJI: Record<string, string> = {
+  catan: '🏝️', poker: '🃏', chess: '♟️', mtg: '⚡',
+  'd&d': '🐉', monopoly: '🎩', risk: '🌍',
+};
+function getEmoji(type: string) {
+  const key = type.toLowerCase();
+  for (const [k, v] of Object.entries(GAME_EMOJI)) {
+    if (key.includes(k)) return v;
+  }
+  return '🎲';
+}
+function formatTime(iso: string) {
+  return new Date(iso).toLocaleString(undefined, {
+    month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+  });
+}
+
+function buildQuery(search: string, filters: Filters, coords: {lat: number; lng: number} | null): string {
+  const params = new URLSearchParams();
+  const resolvedCoords = filters.locationCoords ?? coords;
+  if (resolvedCoords) {
+    params.set('lat', String(resolvedCoords.lat));
+    params.set('lng', String(resolvedCoords.lng));
+  }
+  if (search.trim()) params.set('search', search.trim());
+  if (filters.gameType.trim()) params.set('type', filters.gameType.trim());
+  if (filters.priceMode === 'free') {
+    params.set('maxPrice', '0');
+  } else if (filters.priceMode === 'paid') {
+    params.set('minPrice', '0.01');
+  } else if (filters.priceMode === 'custom') {
+    if (filters.minPrice) params.set('minPrice', filters.minPrice);
+    if (filters.maxPrice) params.set('maxPrice', filters.maxPrice);
+  }
+  if (filters.availableOnly) params.set('availableOnly', 'true');
+  if (filters.timeSort === 'latest') params.set('timeSort', 'latest');
+  if (filters.timeSort === 'custom') {
+    if (filters.customFrom) params.set('customFrom', filters.customFrom.toISOString());
+    if (filters.customTo) params.set('customTo', filters.customTo.toISOString());
+  }
+  return params.toString();
+}
 
 export default function HomeScreen() {
-  const {profile} = useAuth();
+  const {profile, token} = useAuth();
+  const {city, coords} = useLocation();
   const router = useRouter();
+  const apiUrl = process.env.EXPO_PUBLIC_API_URL;
+
   const userName = profile?.userName;
-  const [search, setSearch] = useState('');
-  const [filterSoon, setFilterSoon] = useState(false);
-
-  const filtered = MOCK_GAMES.filter((g) => {
-    const matchSearch =
-      !search ||
-      g.game.toLowerCase().includes(search.toLowerCase()) ||
-      g.host.toLowerCase().includes(search.toLowerCase());
-    const matchFilter = !filterSoon || SOON_TIMES.includes(g.time);
-    return matchSearch && matchFilter;
-  });
-
   const initial = userName ? userName[0].toUpperCase() : 'U';
+
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
+  const [showFilters, setShowFilters] = useState(false);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const searchPending = search !== debouncedSearch;
+  const filtersActive = hasActiveFilters(filters) || search.trim().length > 0;
+
+  // Debounce search — 400 ms after the user stops typing
+  useEffect(() => {
+    if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    debounceTimer.current = setTimeout(() => setDebouncedSearch(search), 400);
+    return () => {
+      if (debounceTimer.current) clearTimeout(debounceTimer.current);
+    };
+  }, [search]);
+
+  const fetchSessions = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const qs = buildQuery(debouncedSearch, filters, coords);
+      const res = await fetch(`${apiUrl}/api/sessions${qs ? `?${qs}` : ''}`, {
+        headers: {Authorization: `Bearer ${token}`},
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        throw new Error(json?.message || 'Failed to load sessions');
+      }
+      const json = await res.json();
+      setSessions(json.sessions ?? []);
+    } catch (e: any) {
+      setError(e.message || 'Unknown error');
+    } finally {
+      setLoading(false);
+    }
+  }, [apiUrl, token, debouncedSearch, filters, coords]);
+
+  // Refetch when filters/search/coords change
+  useEffect(() => {
+    fetchSessions();
+  }, [fetchSessions]);
+
+  // Refetch every time the screen comes into focus
+  useFocusEffect(
+    useCallback(() => {
+      fetchSessions();
+    }, [fetchSessions]),
+  );
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
@@ -55,83 +149,85 @@ export default function HomeScreen() {
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Title */}
         <Text style={styles.screenTitle}>Upcoming Games</Text>
-        <Text style={styles.screenSub}>📍 Nearby · {filtered.length} open</Text>
+        <Text style={styles.screenSub}>
+          📍 {city ?? 'Nearby'} · {loading ? '…' : `${sessions.length} open`}
+        </Text>
 
         {/* Search + Filter */}
         <View style={styles.searchRow}>
           <View style={styles.searchWrap}>
-            <Ionicons
-              name="search"
-              size={15}
-              color={colors.muted}
-              style={styles.searchIcon}
-            />
+            <Ionicons name="search" size={15} color={colors.muted} style={styles.searchIcon} />
             <TextInput
               style={styles.searchInput}
-              placeholder="Search game or host…"
+              placeholder={city ? `Search games in ${city}…` : 'Search game or host…'}
               placeholderTextColor={colors.muted}
               value={search}
               onChangeText={setSearch}
             />
+            {searchPending && (
+              <ActivityIndicator
+                size="small"
+                color={colors.accent}
+                style={styles.searchSpinner}
+              />
+            )}
           </View>
           <Pressable
-            style={[styles.filterBtn, filterSoon && styles.filterBtnOn]}
-            onPress={() => setFilterSoon((f) => !f)}>
-            <Text style={[styles.filterText, filterSoon && styles.filterTextOn]}>
-              ⚡ Soon
-            </Text>
+            style={[styles.filterBtn, filtersActive && styles.filterBtnOn]}
+            onPress={() => setShowFilters(true)}>
+            <Ionicons
+              name="options-outline"
+              size={18}
+              color={filtersActive ? colors.accent : colors.text2}
+            />
+            {filtersActive && <View style={styles.filterDot} />}
           </Pressable>
         </View>
 
-        {/* Section Label */}
         <Text style={styles.sectionLabel}>Open Games</Text>
 
-        {/* Game List */}
         <View style={styles.gameList}>
-          {filtered.length === 0 && (
-            <Text style={styles.emptyText}>No games match your search.</Text>
+          {loading && (
+            <ActivityIndicator color={colors.accent} style={{paddingVertical: 32}} />
           )}
-          {filtered.map((g) => {
-            const isFull = g.players >= g.max;
+          {!loading && error && (
+            <Text style={styles.emptyText}>{error}</Text>
+          )}
+          {!loading && !error && sessions.length === 0 && (
+            <Text style={styles.emptyText}>No games found nearby.</Text>
+          )}
+          {!loading && !error && sessions.map((s) => {
+            const isFull = s.spotsFilled >= s.spotsAvailable;
             return (
-              <Pressable key={g.id} style={styles.gameCard}>
+              <Pressable key={s.id} style={styles.gameCard}>
                 <View style={styles.gameCardTop}>
-                  <Text style={styles.gameEmoji}>{g.emoji}</Text>
+                  <Text style={styles.gameEmoji}>{getEmoji(s.type)}</Text>
                   <View style={styles.gameInfo}>
-                    <Text style={styles.gameName}>{g.game}</Text>
+                    <Text style={styles.gameName}>{s.title}</Text>
                     <Text style={styles.gameSub}>
-                      By {g.host} · {g.address}
+                      By {s.host.userName} · {s.location}
                     </Text>
                   </View>
                   <View style={styles.gameRight}>
-                    <Text style={styles.gameDist}>{g.distance}</Text>
-                    <Text style={styles.gameTime}>{g.time}</Text>
+                    <Text style={styles.gameTime}>{formatTime(s.startTime)}</Text>
                   </View>
                 </View>
 
                 <View style={styles.gameBot}>
                   <View style={styles.pipsRow}>
                     <View style={styles.pips}>
-                      {Array.from({length: g.max}).map((_, i) => (
-                        <View
-                          key={i}
-                          style={i < g.players ? styles.pipOn : styles.pipOff}
-                        />
+                      {Array.from({length: Math.min(s.spotsAvailable, 8)}).map((_, i) => (
+                        <View key={i} style={i < s.spotsFilled ? styles.pipOn : styles.pipOff} />
                       ))}
                     </View>
-                    <Text style={styles.pipLabel}>
-                      {g.players}/{g.max}
-                    </Text>
+                    <Text style={styles.pipLabel}>{s.spotsFilled}/{s.spotsAvailable}</Text>
                   </View>
 
                   <View style={styles.botRight}>
-                    {g.price ? (
+                    {s.price > 0 ? (
                       <View style={styles.priceTagPaid}>
-                        <Text style={styles.priceTagPaidText}>
-                          ${g.price}/person
-                        </Text>
+                        <Text style={styles.priceTagPaidText}>${s.price}/person</Text>
                       </View>
                     ) : (
                       <View style={styles.priceTagFree}>
@@ -153,10 +249,19 @@ export default function HomeScreen() {
         </View>
       </ScrollView>
 
-      {/* FAB — Host a Game */}
       <Pressable style={styles.fab}>
         <Text style={styles.fabText}>＋</Text>
       </Pressable>
+
+      <FilterSheet
+        visible={showFilters}
+        filters={filters}
+        onClose={() => setShowFilters(false)}
+        onApply={(f) => {
+          setFilters(f);
+          setShowFilters(false);
+        }}
+      />
     </SafeAreaView>
   );
 }

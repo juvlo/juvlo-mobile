@@ -53,7 +53,7 @@ const getActiveSession = async (profileId) => {
 };
 
 const createSession = async (profileId, sessionData) => {
-    const { title, type, location, latitude, longitude, visibility, price, priceDest, spotsAvailable, startTime } = sessionData;
+    const { title, type, location, latitude, longitude, visibility, price, spotsAvailable, startTime } = sessionData;
 
     if (!title || !type || !location || !spotsAvailable || !startTime) {
         return { status: 400, data: { message: "Title, type, location, spotsAvailable, and startTime are required" } };
@@ -61,6 +61,10 @@ const createSession = async (profileId, sessionData) => {
 
     if (spotsAvailable < 2) {
         return { status: 400, data: { message: "A game session needs at least 2 spots" } };
+    }
+
+    if (price !== undefined && price !== null && parseFloat(price) > 10) {
+        return { status: 400, data: { message: "Entry fee cannot exceed $10" } };
     }
 
     // Block hosting if user already has an active session (hosting or playing)
@@ -81,7 +85,6 @@ const createSession = async (profileId, sessionData) => {
             longitude: longitude ?? null,
             visibility: visibility ?? 'PUBLIC',
             price: price ?? 0,
-            priceDest: priceDest ?? null,
             spotsAvailable,
             spotsFilled: 1,
             startTime: new Date(startTime),
@@ -124,20 +127,72 @@ const getSessionById = async (sessionId) => {
     return { status: 200, data: { session } };
 };
 
-const getNearbySessions = async (filters) => {
-    const { lat, lng, radius, type, minPrice, maxPrice, status } = filters;
+// Approximate km-based bounding box — 1 deg lat ≈ 111 km, lng shrinks with cos(lat)
+const boundingBox = (lat, lng, radiusKm) => {
+    const latDelta = radiusKm / 111;
+    const lngDelta = radiusKm / (111 * Math.cos(lat * (Math.PI / 180)));
+    return {
+        minLat: lat - latDelta, maxLat: lat + latDelta,
+        minLng: lng - lngDelta, maxLng: lng + lngDelta,
+    };
+};
+
+const getNearbySessions = async (profileId, filters) => {
+    const {
+        lat, lng, radius,
+        search, type,
+        minPrice, maxPrice,
+        availableOnly,
+        timeSort, customFrom, customTo,
+    } = filters;
 
     const where = {
-        status: status ?? 'OPEN',
+        status: 'OPEN',
         visibility: 'PUBLIC',
+        hostId: { not: profileId },
     };
 
-    if (type) where.type = type;
-    if (minPrice !== undefined || maxPrice !== undefined) {
-        where.price = {};
-        if (minPrice !== undefined) where.price.gte = parseFloat(minPrice);
-        if (maxPrice !== undefined) where.price.lte = parseFloat(maxPrice);
+    // Location — only applied when coordinates are provided
+    if (lat && lng) {
+        const parsedLat = parseFloat(lat);
+        const parsedLng = parseFloat(lng);
+        const radiusKm = radius ? parseFloat(radius) : 25;
+        const box = boundingBox(parsedLat, parsedLng, radiusKm);
+        where.latitude  = { gte: box.minLat, lte: box.maxLat, not: null };
+        where.longitude = { gte: box.minLng, lte: box.maxLng, not: null };
     }
+
+    // Search — title, game type, or host username
+    if (search) {
+        where.OR = [
+            { title:    { contains: search, mode: 'insensitive' } },
+            { type:     { contains: search, mode: 'insensitive' } },
+            { host:     { userName: { contains: search, mode: 'insensitive' } } },
+        ];
+    }
+
+    // Game type
+    if (type) where.type = { contains: type, mode: 'insensitive' };
+
+    // Price — only apply each bound when the value is a non-empty string
+    const parsedMin = minPrice && minPrice !== '' ? parseFloat(minPrice) : null;
+    const parsedMax = maxPrice && maxPrice !== '' ? parseFloat(maxPrice) : null;
+    if (parsedMin !== null || parsedMax !== null) {
+        where.price = {};
+        if (parsedMin !== null) where.price.gte = parsedMin;
+        if (parsedMax !== null) where.price.lte = parsedMax;
+    }
+
+    // Time range
+    if (customFrom || customTo) {
+        where.startTime = {};
+        if (customFrom) where.startTime.gte = new Date(customFrom);
+        if (customTo)   where.startTime.lte = new Date(customTo);
+    }
+
+    const orderBy = timeSort === 'latest'
+        ? { startTime: 'desc' }
+        : { startTime: 'asc' };
 
     const sessions = await prisma.gameSession.findMany({
         where,
@@ -145,13 +200,18 @@ const getNearbySessions = async (filters) => {
             host: { select: { id: true, userName: true } },
             participants: {
                 where: { status: 'JOINED' },
-                select: { profileId: true }
-            }
+                select: { profileId: true },
+            },
         },
-        orderBy: { startTime: 'asc' }
+        orderBy,
     });
 
-    return { status: 200, data: { sessions } };
+    // availableOnly — Prisma can't compare two columns directly, filter in JS
+    const result = availableOnly === 'true'
+        ? sessions.filter(s => s.spotsFilled < s.spotsAvailable)
+        : sessions;
+
+    return { status: 200, data: { sessions: result } };
 };
 
 const updateSessionStatus = async (sessionId, profileId, newStatus) => {
@@ -216,10 +276,14 @@ const updateOpenSession = async (sessionId, profileId, body) => {
         return { status: 400, data: { message: "Only OPEN sessions can be edited" } };
     }
 
-    const { title, type, location, spotsAvailable, startTime, price, priceDest, visibility } = body;
+    const { title, type, location, spotsAvailable, startTime, price, visibility } = body;
 
     if (spotsAvailable !== undefined && spotsAvailable < session.spotsFilled) {
         return { status: 400, data: { message: `Cannot reduce spots below current player count (${session.spotsFilled})` } };
+    }
+
+    if (price !== undefined && price !== null && parseFloat(price) > 10) {
+        return { status: 400, data: { message: "Entry fee cannot exceed $10" } };
     }
 
     const updated = await prisma.gameSession.update({
@@ -231,7 +295,6 @@ const updateOpenSession = async (sessionId, profileId, body) => {
             ...(spotsAvailable !== undefined && { spotsAvailable }),
             ...(startTime !== undefined && { startTime: new Date(startTime) }),
             ...(price !== undefined && { price }),
-            ...(priceDest !== undefined && { priceDest }),
             ...(visibility !== undefined && { visibility }),
         },
         include: {

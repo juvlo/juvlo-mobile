@@ -15,6 +15,6 @@ sessionRouter.post("/", createSession);
 sessionRouter.get("/", getNearbySessions);
 sessionRouter.get("/:id", getSessionById);
 sessionRouter.patch("/:id/status", updateSessionStatus);
-sessionRouter.put("/:id", updateOpenSession)
+sessionRouter.put("/:id", updateOpenSession);
 
 export default sessionRouter;

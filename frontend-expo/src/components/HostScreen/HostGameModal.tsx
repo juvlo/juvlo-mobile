@@ -22,11 +22,6 @@ const SCREEN_HEIGHT = Dimensions.get('window').height;
 
 type Visibility = 'PUBLIC' | 'FRIENDS_ONLY' | 'INVITE_ONLY';
 
-const PAYOUT_OPTIONS = [
-  {id: 'TO_HOST' as const, icon: '🏠', label: 'Goes to Host'},
-  {id: 'TO_VENUE' as const, icon: '🏢', label: 'Venue Fee'},
-];
-
 interface HostGameModalProps {
   showModal: boolean;
   onClose: () => void;
@@ -46,8 +41,6 @@ interface HostGameModalProps {
   setDatePickerMode: (mode: 'date' | 'time') => void;
   price: string;
   setPrice: (price: string) => void;
-  priceDest: 'TO_HOST' | 'TO_VENUE';
-  setPriceDest: (dest: 'TO_HOST' | 'TO_VENUE') => void;
   visibility: Visibility;
   setVisibility: (vis: Visibility) => void;
   focusedField: string | null;
@@ -78,8 +71,6 @@ export default function HostGameModal({
   setDatePickerMode,
   price,
   setPrice,
-  priceDest,
-  setPriceDest,
   visibility,
   setVisibility,
   focusedField,
@@ -350,34 +341,12 @@ export default function HostGameModal({
                 onFocus={() => setFocusedField('price')}
                 onBlur={() => setFocusedField(null)}
               />
+              {price.length > 0 && parseFloat(price) > 10 && (
+                <Text style={{color: colors.red, fontSize: 12, marginTop: 4}}>
+                  Max entry fee is $10
+                </Text>
+              )}
             </View>
-
-            {/* Payout destination — only if price > 0 */}
-            {price.length > 0 && parseFloat(price) > 0 && (
-              <View style={styles.inputGroup}>
-                <Text style={styles.inputLabel}>Where does the fee go?</Text>
-                <View style={styles.payoutRow}>
-                  {PAYOUT_OPTIONS.map((o) => (
-                    <Pressable
-                      key={o.id}
-                      style={[
-                        styles.payoutChip,
-                        priceDest === o.id && styles.payoutChipActive,
-                      ]}
-                      onPress={() => setPriceDest(o.id)}>
-                      <Text style={styles.payoutIcon}>{o.icon}</Text>
-                      <Text
-                        style={[
-                          styles.payoutLabel,
-                          priceDest === o.id && styles.payoutLabelActive,
-                        ]}>
-                        {o.label}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-            )}
 
             {/* Visibility */}
             <View style={styles.inputGroup}>

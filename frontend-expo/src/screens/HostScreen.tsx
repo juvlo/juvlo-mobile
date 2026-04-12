@@ -24,7 +24,6 @@ type ActiveSessionData = {
     spotsFilled: number;
     startTime: string;
     price: number;
-    priceDest: 'TO_HOST' | 'TO_VENUE' | null;
     visibility: Visibility;
     host: {id: number; userName: string};
     participants: {profile: {id: number; userName: string}}[];
@@ -62,7 +61,6 @@ export default function HostScreen() {
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [datePickerMode, setDatePickerMode] = useState<'date' | 'time'>('date');
   const [price, setPrice] = useState('');
-  const [priceDest, setPriceDest] = useState<'TO_HOST' | 'TO_VENUE'>('TO_HOST');
   const [visibility, setVisibility] = useState<Visibility>('PUBLIC');
   const [focusedField, setFocusedField] = useState<string | null>(null);
 
@@ -71,7 +69,8 @@ export default function HostScreen() {
     type.trim().length > 0 &&
     location.trim().length > 0 &&
     parseInt(spotsAvailable) >= 2 &&
-    startTime !== null;
+    startTime !== null &&
+    (price === '' || parseFloat(price) <= 10);
 
   const fetchActiveSession = useCallback(async () => {
     setLoading(true);
@@ -113,7 +112,6 @@ export default function HostScreen() {
     setStartTime(null);
     setShowDatePicker(false);
     setPrice('');
-    setPriceDest('TO_HOST');
     setVisibility('PUBLIC');
   };
 
@@ -166,7 +164,6 @@ export default function HostScreen() {
     setSpotsAvailable(String(session.spotsAvailable));
     setStartTime(new Date(session.startTime));
     setPrice(session.price > 0 ? String(session.price) : '');
-    setPriceDest(session.priceDest ?? 'TO_HOST');
     setVisibility(session.visibility);
     setIsEditMode(true);
     setShowModal(true);
@@ -197,7 +194,6 @@ export default function HostScreen() {
           spotsAvailable: parseInt(spotsAvailable),
           startTime: startTime!.toISOString(),
           price: price ? parseFloat(price) : 0,
-          priceDest: price ? priceDest : undefined,
           visibility,
         }),
       });
@@ -234,7 +230,6 @@ export default function HostScreen() {
           spotsAvailable: parseInt(spotsAvailable),
           startTime: startTime!.toISOString(),
           price: price ? parseFloat(price) : 0,
-          priceDest: price ? priceDest : undefined,
           visibility,
         }),
       });
@@ -305,8 +300,6 @@ export default function HostScreen() {
         setDatePickerMode={setDatePickerMode}
         price={price}
         setPrice={setPrice}
-        priceDest={priceDest}
-        setPriceDest={setPriceDest}
         visibility={visibility}
         setVisibility={setVisibility}
         focusedField={focusedField}

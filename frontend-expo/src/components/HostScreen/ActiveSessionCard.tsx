@@ -16,7 +16,6 @@ type ActiveSessionData = {
     spotsFilled: number;
     startTime: string;
     price: number;
-    priceDest: 'TO_HOST' | 'TO_VENUE' | null;
     visibility: 'PUBLIC' | 'FRIENDS_ONLY' | 'INVITE_ONLY';
     host: {id: number; userName: string};
     participants: {profile: {id: number; userName: string}}[];
