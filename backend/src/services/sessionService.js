@@ -147,12 +147,14 @@ const getNearbySessions = async (profileId, filters) => {
         conditions.push(Prisma.sql`gs.location ILIKE ${'%' + city.trim() + '%'}`);
     }
 
+    let rankOrder = Prisma.sql``;
+
     if (search?.trim()) {
         // websearch_to_tsquery parses the sentence into lexemes + operators e.g. 'chess' & 'cafe'
         // regexp_replace strips the surrounding quotes and appends :* to each lexeme for prefix matching
         // to_tsquery receives e.g. chess:* & cafe:*
-        conditions.push(Prisma.sql`
-            gs.title_tsv @@ to_tsquery('english',
+        const tsquery = Prisma.sql`
+            to_tsquery('english',
                 regexp_replace(
                     websearch_to_tsquery('english', ${search.trim()})::text,
                     '''(\\w+)''',
@@ -160,7 +162,9 @@ const getNearbySessions = async (profileId, filters) => {
                     'g'
                 )
             )
-        `);
+        `;
+        conditions.push(Prisma.sql`gs.title_tsv @@ ${tsquery}`);
+        rankOrder = Prisma.sql`ts_rank(gs.title_tsv, ${tsquery}) DESC,`;
     }
 
     if (type) {
@@ -212,7 +216,7 @@ const getNearbySessions = async (profileId, filters) => {
             ON sp."gameSessionId" = gs.id AND sp.status = 'JOINED'
         WHERE ${whereClause}
         GROUP BY gs.id, p.id, p."userName"
-        ORDER BY gs."startTime" ${orderDir}
+        ORDER BY ${rankOrder} gs."startTime" ${orderDir}
     `;
 
     return { status: 200, data: { sessions } };

@@ -4,7 +4,7 @@ import {
   View,
   TextInput,
   Pressable,
-  ScrollView,
+  FlatList,
   ActivityIndicator,
   Modal,
   Animated,
@@ -165,11 +165,14 @@ export default function HostGameModal({
             <View style={styles.handle} />
           </View>
 
-          <ScrollView
+          <FlatList
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={styles.sheetScroll}
-            bounces={false}>
+            bounces={false}
+            data={[]}
+            renderItem={null}
+            ListHeaderComponent={<>
             <Text style={styles.sheetTitle}>{isEditMode ? 'Edit Game' : 'Host a Game'}</Text>
             <Text style={styles.sheetSub}>{isEditMode ? 'Update your session details' : 'Fill in the details and go live'}</Text>
 
@@ -497,7 +500,8 @@ export default function HostGameModal({
             <Pressable style={styles.cancelBtn} onPress={closeModal}>
               <Text style={styles.cancelBtnText}>Cancel</Text>
             </Pressable>
-          </ScrollView>
+          </>}
+          />
         </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
