@@ -47,13 +47,10 @@ function formatTime(iso: string) {
   });
 }
 
-function buildQuery(search: string, filters: Filters, coords: {lat: number; lng: number} | null): string {
+function buildQuery(search: string, filters: Filters, city: string | null): string {
   const params = new URLSearchParams();
-  const resolvedCoords = filters.locationCoords ?? coords;
-  if (resolvedCoords) {
-    params.set('lat', String(resolvedCoords.lat));
-    params.set('lng', String(resolvedCoords.lng));
-  }
+  const resolvedCity = filters.locationLabel.trim() || city;
+  if (resolvedCity) params.set('city', resolvedCity);
   if (search.trim()) params.set('search', search.trim());
   if (filters.gameType.trim()) params.set('type', filters.gameType.trim());
   if (filters.priceMode === 'free') {
@@ -75,7 +72,7 @@ function buildQuery(search: string, filters: Filters, coords: {lat: number; lng:
 
 export default function HomeScreen() {
   const {profile, token} = useAuth();
-  const {city, coords} = useLocation();
+  const {city} = useLocation();
   const router = useRouter();
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
@@ -90,6 +87,7 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   const searchPending = search !== debouncedSearch;
   const filtersActive = hasActiveFilters(filters) || search.trim().length > 0;
@@ -104,12 +102,18 @@ export default function HomeScreen() {
   }, [search]);
 
   const fetchSessions = useCallback(async () => {
+    // Cancel any previous in-flight request so stale results never overwrite fresh ones
+    abortRef.current?.abort();
+    abortRef.current = new AbortController();
+    const {signal} = abortRef.current;
+
     setLoading(true);
     setError(null);
     try {
-      const qs = buildQuery(debouncedSearch, filters, coords);
+      const qs = buildQuery(debouncedSearch, filters, city);
       const res = await fetch(`${apiUrl}/api/sessions${qs ? `?${qs}` : ''}`, {
         headers: {Authorization: `Bearer ${token}`},
+        signal,
       });
       if (!res.ok) {
         const json = await res.json().catch(() => ({}));
@@ -118,11 +122,12 @@ export default function HomeScreen() {
       const json = await res.json();
       setSessions(json.sessions ?? []);
     } catch (e: any) {
+      if (e?.name === 'AbortError') return;
       setError(e.message || 'Unknown error');
     } finally {
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
-  }, [apiUrl, token, debouncedSearch, filters, coords]);
+  }, [apiUrl, token, debouncedSearch, filters, city]);
 
   // Refetch when filters/search/coords change
   useEffect(() => {

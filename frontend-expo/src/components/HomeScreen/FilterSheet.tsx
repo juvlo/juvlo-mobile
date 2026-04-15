@@ -1,6 +1,5 @@
 import React, {useRef, useEffect, useState} from 'react';
 import {
-  ActivityIndicator,
   Animated,
   Dimensions,
   KeyboardAvoidingView,
@@ -17,7 +16,6 @@ import {
 import {BlurView} from 'expo-blur';
 import DateTimePicker, {DateTimePickerEvent} from '@react-native-community/datetimepicker';
 import {Ionicons} from '@expo/vector-icons';
-import * as Location from 'expo-location';
 import {colors, fonts, fontSizes, spacing, radii} from '../../theme';
 import {useLocation} from '../../context/LocationContext';
 
@@ -33,7 +31,6 @@ export type Filters = {
   customFrom: Date | null;
   customTo: Date | null;
   locationLabel: string;
-  locationCoords: {lat: number; lng: number} | null;
 };
 
 export const DEFAULT_FILTERS: Filters = {
@@ -46,7 +43,6 @@ export const DEFAULT_FILTERS: Filters = {
   customFrom: null,
   customTo: null,
   locationLabel: '',
-  locationCoords: null,
 };
 
 export function hasActiveFilters(f: Filters): boolean {
@@ -55,7 +51,7 @@ export function hasActiveFilters(f: Filters): boolean {
     f.gameType.trim().length > 0 ||
     f.availableOnly ||
     f.timeSort !== 'earliest' ||
-    f.locationCoords !== null
+    f.locationLabel.trim().length > 0
   );
 }
 
@@ -70,7 +66,7 @@ type ActivePicker = 'from' | 'to' | null;
 type DatePickerMode = 'date' | 'time';
 
 export default function FilterSheet({visible, filters, onClose, onApply}: FilterSheetProps) {
-  const {city, coords} = useLocation();
+  const {city} = useLocation();
 
   const slideAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
   const overlayAnim = useRef(new Animated.Value(0)).current;
@@ -78,17 +74,13 @@ export default function FilterSheet({visible, filters, onClose, onApply}: Filter
   const [local, setLocal] = useState<Filters>(filters);
   const [activePicker, setActivePicker] = useState<ActivePicker>(null);
   const [pickerMode, setPickerMode] = useState<DatePickerMode>('date');
-  const [geocoding, setGeocoding] = useState(false);
-  const [geocodeError, setGeocodeError] = useState<string | null>(null);
 
   useEffect(() => {
     if (visible) {
-      // Pre-fill location label with current city if none is set
       setLocal({
         ...filters,
         locationLabel: filters.locationLabel || city || '',
       });
-      setGeocodeError(null);
       slideAnim.setValue(SCREEN_HEIGHT);
       overlayAnim.setValue(0);
       Animated.parallel([
@@ -113,46 +105,10 @@ export default function FilterSheet({visible, filters, onClose, onApply}: Filter
   };
 
   const reset = () =>
-    setLocal({...DEFAULT_FILTERS, locationLabel: city || '', locationCoords: null});
+    setLocal({...DEFAULT_FILTERS, locationLabel: city || ''});
 
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) =>
     setLocal((prev) => ({...prev, [key]: value}));
-
-  const geocodeLocation = async () => {
-    const query = local.locationLabel.trim();
-    if (!query) return;
-    // If label matches current city and no custom coords, nothing to do
-    if (query === city && local.locationCoords === null) return;
-
-    setGeocoding(true);
-    setGeocodeError(null);
-    try {
-      const results = await Location.geocodeAsync(query);
-      if (!results.length) {
-        setGeocodeError('Location not found. Try a different city or address.');
-        return;
-      }
-      setLocal((prev) => ({
-        ...prev,
-        locationCoords: {lat: results[0].latitude, lng: results[0].longitude},
-      }));
-    } catch {
-      setGeocodeError('Could not look up that location.');
-    } finally {
-      setGeocoding(false);
-    }
-  };
-
-  const resetToGPS = () => {
-    setGeocodeError(null);
-    setLocal((prev) => ({
-      ...prev,
-      locationLabel: city || '',
-      locationCoords: null,
-    }));
-  };
-
-  const isCustomLocation = local.locationCoords !== null;
 
   // Date picker helpers
   const handleDateChange = (event: DateTimePickerEvent, date?: Date) => {
@@ -222,50 +178,30 @@ export default function FilterSheet({visible, filters, onClose, onApply}: Filter
             {/* Location */}
             <View style={s.section}>
               <Text style={s.sectionLabel}>Location</Text>
-              <View style={s.locationRow}>
-                <View style={[s.locationInputWrap, isCustomLocation && s.locationInputWrapActive]}>
-                  <Ionicons
-                    name="location-outline"
-                    size={16}
-                    color={isCustomLocation ? colors.accent : colors.muted}
-                    style={s.locationIcon}
-                  />
-                  <TextInput
-                    style={s.locationInput}
-                    placeholder="City or address…"
-                    placeholderTextColor={colors.muted}
-                    value={local.locationLabel}
-                    onChangeText={(v) => {
-                      setGeocodeError(null);
-                      // Clear custom coords when user edits the text
-                      setLocal((prev) => ({...prev, locationLabel: v, locationCoords: null}));
-                    }}
-                    onSubmitEditing={geocodeLocation}
-                    returnKeyType="search"
-                  />
-                  {geocoding ? (
-                    <ActivityIndicator size="small" color={colors.accent} style={s.locationAction} />
-                  ) : (
-                    <Pressable onPress={geocodeLocation} hitSlop={8} style={s.locationAction}>
-                      <Ionicons name="search-outline" size={16} color={colors.muted} />
-                    </Pressable>
-                  )}
-                </View>
-                {/* GPS reset — only show when a custom location is active */}
-                {isCustomLocation && (
-                  <Pressable style={s.gpsBtn} onPress={resetToGPS} hitSlop={8}>
-                    <Ionicons name="navigate" size={16} color={colors.accent} />
+              <View style={s.locationInputWrap}>
+                <Ionicons
+                  name="location-outline"
+                  size={16}
+                  color={local.locationLabel.trim() ? colors.accent : colors.muted}
+                  style={s.locationIcon}
+                />
+                <TextInput
+                  style={s.locationInput}
+                  placeholder="City or neighbourhood…"
+                  placeholderTextColor={colors.muted}
+                  value={local.locationLabel}
+                  onChangeText={(v) => set('locationLabel', v)}
+                  returnKeyType="done"
+                />
+                {local.locationLabel.trim().length > 0 && (
+                  <Pressable
+                    hitSlop={8}
+                    style={s.locationAction}
+                    onPress={() => set('locationLabel', city || '')}>
+                    <Ionicons name="close-circle" size={16} color={colors.muted} />
                   </Pressable>
                 )}
               </View>
-              {isCustomLocation && !geocodeError && (
-                <Text style={s.locationConfirmed}>
-                  Searching near {local.locationLabel}
-                </Text>
-              )}
-              {geocodeError && (
-                <Text style={s.locationError}>{geocodeError}</Text>
-              )}
             </View>
 
             {/* Price */}
@@ -435,7 +371,7 @@ export default function FilterSheet({visible, filters, onClose, onApply}: Filter
           </ScrollView>
 
           <View style={s.footer}>
-            <Pressable style={s.applyBtn} onPress={apply} disabled={geocoding}>
+            <Pressable style={s.applyBtn} onPress={apply}>
               <Text style={s.applyBtnText}>Apply Filters</Text>
             </Pressable>
           </View>

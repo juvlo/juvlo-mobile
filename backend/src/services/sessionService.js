@@ -1,4 +1,4 @@
-import { PrismaClient } from '@prisma/client';
+import { PrismaClient, Prisma } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 
 const adapter = new PrismaPg(process.env.DATABASE_URL);
@@ -127,91 +127,95 @@ const getSessionById = async (sessionId) => {
     return { status: 200, data: { session } };
 };
 
-// Approximate km-based bounding box — 1 deg lat ≈ 111 km, lng shrinks with cos(lat)
-const boundingBox = (lat, lng, radiusKm) => {
-    const latDelta = radiusKm / 111;
-    const lngDelta = radiusKm / (111 * Math.cos(lat * (Math.PI / 180)));
-    return {
-        minLat: lat - latDelta, maxLat: lat + latDelta,
-        minLng: lng - lngDelta, maxLng: lng + lngDelta,
-    };
-};
 
 const getNearbySessions = async (profileId, filters) => {
     const {
-        lat, lng, radius,
+        city,
         search, type,
         minPrice, maxPrice,
         availableOnly,
         timeSort, customFrom, customTo,
     } = filters;
 
-    const where = {
-        status: 'OPEN',
-        visibility: 'PUBLIC',
-        hostId: { not: profileId },
-    };
+    const conditions = [
+        Prisma.sql`gs.status = 'OPEN'`,
+        Prisma.sql`gs.visibility = 'PUBLIC'`,
+        Prisma.sql`gs."hostId" != ${profileId}`,
+    ];
 
-    // Location — only applied when coordinates are provided
-    if (lat && lng) {
-        const parsedLat = parseFloat(lat);
-        const parsedLng = parseFloat(lng);
-        const radiusKm = radius ? parseFloat(radius) : 25;
-        const box = boundingBox(parsedLat, parsedLng, radiusKm);
-        where.latitude  = { gte: box.minLat, lte: box.maxLat, not: null };
-        where.longitude = { gte: box.minLng, lte: box.maxLng, not: null };
+    if (city?.trim()) {
+        conditions.push(Prisma.sql`gs.location ILIKE ${'%' + city.trim() + '%'}`);
     }
 
-    // Search — title, game type, or host username
-    if (search) {
-        where.OR = [
-            { title:    { contains: search, mode: 'insensitive' } },
-            { type:     { contains: search, mode: 'insensitive' } },
-            { host:     { userName: { contains: search, mode: 'insensitive' } } },
-        ];
+    if (search?.trim()) {
+        // websearch_to_tsquery parses the sentence into lexemes + operators e.g. 'chess' & 'cafe'
+        // regexp_replace strips the surrounding quotes and appends :* to each lexeme for prefix matching
+        // to_tsquery receives e.g. chess:* & cafe:*
+        conditions.push(Prisma.sql`
+            gs.title_tsv @@ to_tsquery('english',
+                regexp_replace(
+                    websearch_to_tsquery('english', ${search.trim()})::text,
+                    '''(\\w+)''',
+                    '\\1:*',
+                    'g'
+                )
+            )
+        `);
     }
 
-    // Game type
-    if (type) where.type = { contains: type, mode: 'insensitive' };
+    if (type) {
+        conditions.push(Prisma.sql`gs.type ILIKE ${'%' + type + '%'}`);
+    }
 
-    // Price — only apply each bound when the value is a non-empty string
     const parsedMin = minPrice && minPrice !== '' ? parseFloat(minPrice) : null;
     const parsedMax = maxPrice && maxPrice !== '' ? parseFloat(maxPrice) : null;
-    if (parsedMin !== null || parsedMax !== null) {
-        where.price = {};
-        if (parsedMin !== null) where.price.gte = parsedMin;
-        if (parsedMax !== null) where.price.lte = parsedMax;
+    if (parsedMin !== null) conditions.push(Prisma.sql`gs.price >= ${parsedMin}`);
+    if (parsedMax !== null) conditions.push(Prisma.sql`gs.price <= ${parsedMax}`);
+
+    if (customFrom) conditions.push(Prisma.sql`gs."startTime" >= ${new Date(customFrom)}`);
+    if (customTo)   conditions.push(Prisma.sql`gs."startTime" <= ${new Date(customTo)}`);
+
+    if (availableOnly === 'true') {
+        conditions.push(Prisma.sql`gs."spotsFilled" < gs."spotsAvailable"`);
     }
 
-    // Time range
-    if (customFrom || customTo) {
-        where.startTime = {};
-        if (customFrom) where.startTime.gte = new Date(customFrom);
-        if (customTo)   where.startTime.lte = new Date(customTo);
-    }
+    const whereClause = Prisma.join(conditions, ' AND ');
+    const orderDir = timeSort === 'latest' ? Prisma.sql`DESC` : Prisma.sql`ASC`;
 
-    const orderBy = timeSort === 'latest'
-        ? { startTime: 'desc' }
-        : { startTime: 'asc' };
+    const sessions = await prisma.$queryRaw`
+        SELECT
+            gs.id::int,
+            gs.title,
+            gs.type,
+            gs.location,
+            gs.latitude,
+            gs.longitude,
+            gs.status,
+            gs.visibility,
+            gs."hostId"::int        AS "hostId",
+            gs.price,
+            gs."spotsAvailable"::int AS "spotsAvailable",
+            gs."spotsFilled"::int    AS "spotsFilled",
+            gs."startTime",
+            gs."endTime",
+            gs."createdAt",
+            gs."updatedAt",
+            json_build_object('id', p.id::int, 'userName', p."userName") AS host,
+            COALESCE(
+                json_agg(json_build_object('profileId', sp."profileId"::int))
+                    FILTER (WHERE sp."profileId" IS NOT NULL),
+                '[]'::json
+            ) AS participants
+        FROM "GameSession" gs
+        JOIN "Profile" p ON p.id = gs."hostId"
+        LEFT JOIN "SessionParticipant" sp
+            ON sp."gameSessionId" = gs.id AND sp.status = 'JOINED'
+        WHERE ${whereClause}
+        GROUP BY gs.id, p.id, p."userName"
+        ORDER BY gs."startTime" ${orderDir}
+    `;
 
-    const sessions = await prisma.gameSession.findMany({
-        where,
-        include: {
-            host: { select: { id: true, userName: true } },
-            participants: {
-                where: { status: 'JOINED' },
-                select: { profileId: true },
-            },
-        },
-        orderBy,
-    });
-
-    // availableOnly — Prisma can't compare two columns directly, filter in JS
-    const result = availableOnly === 'true'
-        ? sessions.filter(s => s.spotsFilled < s.spotsAvailable)
-        : sessions;
-
-    return { status: 200, data: { sessions: result } };
+    return { status: 200, data: { sessions } };
 };
 
 const updateSessionStatus = async (sessionId, profileId, newStatus) => {

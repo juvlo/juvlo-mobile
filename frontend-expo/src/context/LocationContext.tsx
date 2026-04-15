@@ -69,12 +69,13 @@ export function LocationProvider({children}: {children: React.ReactNode}) {
     } catch {}
   }, []);
 
-  // Request location once when the user is authenticated and we don't have coords yet
+  // Re-fetch location every time the user is authenticated (i.e. every app open)
+  // Cached coords from SecureStore are shown immediately while the fresh fetch runs
   useEffect(() => {
-    if (authLoading || !isAuthenticated || coords !== null || hasRequested.current) return;
+    if (authLoading || !isAuthenticated || hasRequested.current) return;
     hasRequested.current = true;
     requestLocation();
-  }, [isAuthenticated, authLoading, coords, requestLocation]);
+  }, [isAuthenticated, authLoading, requestLocation]);
 
   return (
     <LocationContext.Provider value={{coords, city, permissionGranted, requestLocation}}>

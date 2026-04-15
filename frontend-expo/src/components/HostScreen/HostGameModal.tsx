@@ -1,4 +1,4 @@
-import React, {useRef, useEffect} from 'react';
+import React, {useRef, useEffect, useState} from 'react';
 import {
   Text,
   View,
@@ -15,8 +15,11 @@ import {
 import {BlurView} from 'expo-blur';
 import DateTimePicker, {DateTimePickerEvent} from '@react-native-community/datetimepicker';
 import {Ionicons} from '@expo/vector-icons';
+import {GooglePlacesAutocomplete, GooglePlacesAutocompleteRef} from 'react-native-google-places-autocomplete';
 import {colors} from '../../theme';
 import {styles} from '../../screens/styles/HostScreenStyles';
+import {useLocation} from '../../context/LocationContext';
+import * as Location from 'expo-location';
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 
@@ -30,7 +33,8 @@ interface HostGameModalProps {
   type: string;
   setType: (type: string) => void;
   location: string;
-  setLocation: (location: string) => void;
+  onLocationSelect: (address: string, lat: number, lng: number) => void;
+  onLocationClear: () => void;
   spotsAvailable: string;
   setSpotsAvailable: (spots: string) => void;
   startTime: Date | null;
@@ -60,7 +64,8 @@ export default function HostGameModal({
   type,
   setType,
   location,
-  setLocation,
+  onLocationSelect,
+  onLocationClear,
   spotsAvailable,
   setSpotsAvailable,
   startTime,
@@ -83,6 +88,21 @@ export default function HostGameModal({
 }: HostGameModalProps) {
   const slideAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
   const overlayAnim = useRef(new Animated.Value(0)).current;
+  const placesRef = useRef<GooglePlacesAutocompleteRef>(null);
+  const confirmedRef = useRef(false);
+  const {coords} = useLocation();
+  const [placesError, setPlacesError] = useState<string | null>(null);
+
+  // Pre-fill the autocomplete input in edit mode; clear it when the modal closes
+  useEffect(() => {
+    if (showModal && location) {
+      placesRef.current?.setAddressText(location);
+    }
+    if (!showModal) {
+      placesRef.current?.clear();
+      setPlacesError(null);
+    }
+  }, [showModal, location]);
 
   useEffect(() => {
     if (showModal) {
@@ -207,19 +227,100 @@ export default function HostGameModal({
 
             {/* Location */}
             <View style={styles.inputGroup}>
-              <Text style={styles.inputLabel}>Location</Text>
-              <TextInput
-                style={[
-                  styles.textInput,
-                  focusedField === 'location' && styles.textInputFocused,
-                ]}
-                placeholder="Address or venue name"
-                placeholderTextColor={colors.muted}
-                value={location}
-                onChangeText={setLocation}
-                onFocus={() => setFocusedField('location')}
-                onBlur={() => setFocusedField(null)}
+              <View style={styles.locationLabelRow}>
+                <Text style={styles.inputLabel}>Location</Text>
+                {coords && (
+                  <Pressable
+                    onPress={async () => {
+                      try {
+                        const [place] = await Location.reverseGeocodeAsync({
+                          latitude: coords.lat,
+                          longitude: coords.lng,
+                        });
+                        const address = [place.name, place.street, place.city]
+                          .filter(Boolean)
+                          .join(', ');
+                        onLocationSelect(address, coords.lat, coords.lng);
+                      } catch {}
+                    }}>
+                    <Text style={styles.useCurrentLocation}>
+                      <Ionicons name="locate" size={12} /> Use current location
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+              <GooglePlacesAutocomplete
+                ref={placesRef}
+                placeholder="Search address or venue"
+                fetchDetails
+                onPress={(data, details) => {
+                  if (!details) return;
+                  confirmedRef.current = true;
+                  setPlacesError(null);
+                  const {lat, lng} = details.geometry.location;
+                  onLocationSelect(data.description, lat, lng);
+                  placesRef.current?.setAddressText(data.structured_formatting.main_text);
+                }}
+                onFail={() =>
+                  setPlacesError('Could not load suggestions. Check your connection.')
+                }
+                query={{
+                  key: process.env.EXPO_PUBLIC_GOOGLE_API_KEY,
+                  language: 'en',
+                }}
+                textInputProps={{
+                  placeholderTextColor: colors.muted,
+                  onFocus: () => setFocusedField('location'),
+                  onBlur: () => {
+                    setFocusedField(null);
+                    // Give onPress time to fire before deciding to clear
+                    setTimeout(() => {
+                      if (!confirmedRef.current) {
+                        placesRef.current?.clear();
+                        onLocationClear();
+                      }
+                      confirmedRef.current = false;
+                    }, 200);
+                  },
+                  onChangeText: () => {
+                    confirmedRef.current = false;
+                    setPlacesError(null);
+                    onLocationClear();
+                  },
+                }}
+                renderRow={(data) => (
+                  <View style={styles.dropdownRow}>
+                    <View style={styles.dropdownIconWrap}>
+                      <Ionicons name="location" size={16} color={colors.accent} />
+                    </View>
+                    <View style={styles.dropdownTextWrap}>
+                      <Text style={styles.dropdownMain} numberOfLines={1}>
+                        {data.structured_formatting.main_text}
+                      </Text>
+                      <Text style={styles.dropdownSub} numberOfLines={1}>
+                        {data.structured_formatting.secondary_text}
+                      </Text>
+                    </View>
+                  </View>
+                )}
+                styles={{
+                  textInput: [
+                    styles.textInput,
+                    focusedField === 'location' && styles.textInputFocused,
+                    {marginBottom: 0},
+                  ],
+                  textInputContainer: {backgroundColor: 'transparent'},
+                  listView: styles.dropdownList,
+                  row: styles.dropdownRowContainer,
+                  separator: styles.dropdownSeparator,
+                  poweredContainer: {display: 'none'},
+                }}
+                enablePoweredByContainer={false}
+                keyboardShouldPersistTaps="handled"
               />
+              {placesError && (
+                <Text style={styles.locationError}>{placesError}</Text>
+              )}
             </View>
 
             {/* Date & Time Picker */}

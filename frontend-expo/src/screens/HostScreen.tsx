@@ -19,6 +19,8 @@ type ActiveSessionData = {
     title: string;
     type: string;
     location: string;
+    latitude: number | null;
+    longitude: number | null;
     status: 'OPEN' | 'INPROGRESS';
     spotsAvailable: number;
     spotsFilled: number;
@@ -56,6 +58,8 @@ export default function HostScreen() {
   const [title, setTitle] = useState('');
   const [type, setType] = useState('');
   const [location, setLocation] = useState('');
+  const [latitude, setLatitude] = useState<number | null>(null);
+  const [longitude, setLongitude] = useState<number | null>(null);
   const [spotsAvailable, setSpotsAvailable] = useState('');
   const [startTime, setStartTime] = useState<Date | null>(null);
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -68,6 +72,8 @@ export default function HostScreen() {
     title.trim().length > 0 &&
     type.trim().length > 0 &&
     location.trim().length > 0 &&
+    latitude !== null &&
+    longitude !== null &&
     parseInt(spotsAvailable) >= 2 &&
     startTime !== null &&
     (price === '' || parseFloat(price) <= 10);
@@ -108,6 +114,8 @@ export default function HostScreen() {
     setTitle('');
     setType('');
     setLocation('');
+    setLatitude(null);
+    setLongitude(null);
     setSpotsAvailable('');
     setStartTime(null);
     setShowDatePicker(false);
@@ -161,6 +169,8 @@ export default function HostScreen() {
     setTitle(session.title);
     setType(session.type);
     setLocation(session.location);
+    setLatitude(session.latitude ?? null);
+    setLongitude(session.longitude ?? null);
     setSpotsAvailable(String(session.spotsAvailable));
     setStartTime(new Date(session.startTime));
     setPrice(session.price > 0 ? String(session.price) : '');
@@ -191,6 +201,8 @@ export default function HostScreen() {
           title: title.trim(),
           type: type.trim(),
           location: location.trim(),
+          latitude,
+          longitude,
           spotsAvailable: parseInt(spotsAvailable),
           startTime: startTime!.toISOString(),
           price: price ? parseFloat(price) : 0,
@@ -227,6 +239,8 @@ export default function HostScreen() {
           title: title.trim(),
           type: type.trim(),
           location: location.trim(),
+          latitude,
+          longitude,
           spotsAvailable: parseInt(spotsAvailable),
           startTime: startTime!.toISOString(),
           price: price ? parseFloat(price) : 0,
@@ -289,7 +303,16 @@ export default function HostScreen() {
         type={type}
         setType={setType}
         location={location}
-        setLocation={setLocation}
+        onLocationSelect={(address, lat, lng) => {
+          setLocation(address);
+          setLatitude(lat);
+          setLongitude(lng);
+        }}
+        onLocationClear={() => {
+          setLocation('');
+          setLatitude(null);
+          setLongitude(null);
+        }}
         spotsAvailable={spotsAvailable}
         setSpotsAvailable={setSpotsAvailable}
         startTime={startTime}

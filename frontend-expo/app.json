@@ -30,7 +30,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Board Game Nights uses your location to show nearby game sessions."
+          "locationWhenInUsePermission": "Allow access to your location to find board game sessions near you."
         }
       ]
     ]
