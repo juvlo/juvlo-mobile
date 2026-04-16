@@ -74,17 +74,21 @@ export const styles = StyleSheet.create({
     borderRadius: radii.md,
     paddingVertical: 10,
     paddingLeft: 35,
-    paddingRight: 12,
+    paddingRight: 36,
     fontFamily: fonts.sans,
     fontSize: fontSizes.body,
     color: colors.text,
+  },
+  searchSpinner: {
+    position: 'absolute',
+    right: 10,
   },
   filterBtn: {
     backgroundColor: colors.surface,
     borderWidth: 1.5,
     borderColor: colors.border,
     borderRadius: radii.md,
-    paddingHorizontal: spacing.lg,
+    width: 44,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -92,14 +96,14 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.accentLight,
     borderColor: colors.accent,
   },
-  filterText: {
-    fontSize: fontSizes.md,
-    fontWeight: '700',
-    color: colors.text2,
-    fontFamily: fonts.sans,
-  },
-  filterTextOn: {
-    color: colors.accent,
+  filterDot: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: colors.accent,
   },
   sectionLabel: {
     paddingHorizontal: spacing.xl,
@@ -122,6 +126,10 @@ export const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radii.xl,
     padding: 13,
+  },
+  // Dimmed appearance when user is already in a game and can't join
+  gameCardBlocked: {
+    opacity: 0.45,
   },
   gameCardTop: {
     flexDirection: 'row',
@@ -237,11 +245,19 @@ export const styles = StyleSheet.create({
     paddingVertical: 5,
     paddingHorizontal: 13,
   },
+  reserveBtnFull: {
+    backgroundColor: colors.bg2,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+  },
   reserveBtnText: {
     color: colors.white,
     fontSize: fontSizes.sm,
     fontWeight: '700',
     fontFamily: fonts.sans,
+  },
+  reserveBtnFullText: {
+    color: colors.muted,
   },
   reservedText: {
     fontSize: 11,

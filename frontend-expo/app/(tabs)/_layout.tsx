@@ -1,8 +1,19 @@
-import {Tabs} from 'expo-router';
-import {Ionicons} from '@expo/vector-icons';
-import {colors, fonts} from '../../src/theme';
+import { useEffect } from 'react';
+import { Tabs, useRouter } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import { colors, fonts } from '../../src/theme';
+import { useAuth } from '../../src/context/AuthContext';
 
 export default function TabsLayout() {
+  const { isAuthenticated, isLoading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!isLoading && !isAuthenticated) {
+      router.replace('/');
+    }
+  }, [isAuthenticated, isLoading]);
+
   return (
     <Tabs
       screenOptions={{
@@ -29,7 +40,7 @@ export default function TabsLayout() {
         name="index"
         options={{
           title: 'Discover',
-          tabBarIcon: ({color, size}) => (
+          tabBarIcon: ({ color, size }) => (
             <Ionicons name="compass-outline" size={size} color={color} />
           ),
         }}
@@ -38,17 +49,17 @@ export default function TabsLayout() {
         name="ranks"
         options={{
           title: 'Ranks',
-          tabBarIcon: ({color, size}) => (
+          tabBarIcon: ({ color, size }) => (
             <Ionicons name="trophy-outline" size={size} color={color} />
           ),
         }}
       />
       <Tabs.Screen
-        name="host"
+        name="games"
         options={{
-          title: 'Host',
-          tabBarIcon: ({color, size}) => (
-            <Ionicons name="dice-outline" size={size} color={color} />
+          title: 'Games',
+          tabBarIcon: ({ color, size }) => (
+            <Ionicons name="game-controller-outline" size={size} color={color} />
           ),
         }}
       />
@@ -56,7 +67,7 @@ export default function TabsLayout() {
         name="friends"
         options={{
           title: 'Friends',
-          tabBarIcon: ({color, size}) => (
+          tabBarIcon: ({ color, size }) => (
             <Ionicons name="people-outline" size={size} color={color} />
           ),
         }}
@@ -65,7 +76,7 @@ export default function TabsLayout() {
         name="profile"
         options={{
           title: 'Profile',
-          tabBarIcon: ({color, size}) => (
+          tabBarIcon: ({ color, size }) => (
             <Ionicons name="person-outline" size={size} color={color} />
           ),
         }}

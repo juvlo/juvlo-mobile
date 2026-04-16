@@ -1,0 +1,145 @@
+import * as sessionService from '../services/sessionService.js';
+
+// POST /api/sessions — host creates a new game session
+const createSession = async (req, res) => {
+    try {
+        const profileId = req.user.profileId;
+        if (!profileId) {
+            return res.status(400).json({ message: "Profile ID is required" });
+        }
+        const result = await sessionService.createSession(profileId, req.body);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error("Create session error:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+};
+
+// GET /api/sessions — discover open public sessions (supports query filters)
+const getNearbySessions = async (req, res) => {
+    try {
+        const profileId = req.user.profileId;
+        const result = await sessionService.getNearbySessions(profileId, req.query);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error("Get sessions error:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+};
+
+// GET /api/sessions/:id — fetch a single session by ID (public)
+const getSessionById = async (req, res) => {
+    try {
+        const sessionId = parseInt(req.params.id);
+        if (isNaN(sessionId)) {
+            return res.status(400).json({ message: "Invalid session ID" });
+        }
+        const result = await sessionService.getSessionById(sessionId);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error("Get session error:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+};
+
+// PATCH /api/sessions/:id/status — host advances the session state machine (OPEN → INPROGRESS → CLOSED | CANCELLED)
+const updateSessionStatus = async (req, res) => {
+    try {
+        const sessionId = parseInt(req.params.id);
+        if (isNaN(sessionId)) {
+            return res.status(400).json({ message: "Invalid session ID" });
+        }
+        const profileId = req.user.profileId;
+        const { status } = req.body;
+        if (!status) {
+            return res.status(400).json({ message: "Status is required" });
+        }
+        const result = await sessionService.updateSessionStatus(sessionId, profileId, status);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error("Update session status error:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+};
+
+// GET /api/sessions/active — returns the caller's current active session (hosting or playing)
+const getActiveSession = async (req, res) => {
+    try {
+        const profileId = req.user.profileId;
+        if (!profileId) {
+            return res.status(400).json({ message: "Profile ID is required" });
+        }
+        const activeSession = await sessionService.getActiveSession(profileId);
+        res.status(200).json({ activeSession });
+    } catch (error) {
+        console.error("Get active session error:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+};
+
+// PUT /api/sessions/:id — host edits an OPEN session's details
+const updateOpenSession = async (req, res) => {
+    try {
+        const sessionId = parseInt(req.params.id);
+        if (isNaN(sessionId)) {
+            return res.status(400).json({ message: "Invalid session ID" });
+        }
+        const profileId = req.user.profileId;
+        const result = await sessionService.updateOpenSession(sessionId, profileId, req.body);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error("Update open session error:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+}
+
+// POST /api/sessions/:id/join — player reserves a spot in an OPEN session
+const joinSession = async (req, res) => {
+    try {
+        const sessionId = parseInt(req.params.id);
+        if (isNaN(sessionId)) {
+            return res.status(400).json({ message: "Invalid session ID" });
+        }
+        const profileId = req.user.profileId;
+        const result = await sessionService.joinSession(sessionId, profileId);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error("Join session error:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+};
+
+// POST /api/sessions/:id/leave — player leaves a session they joined
+const leaveSession = async (req, res) => {
+    try {
+        const sessionId = parseInt(req.params.id);
+        if (isNaN(sessionId)) {
+            return res.status(400).json({ message: "Invalid session ID" });
+        }
+        const profileId = req.user.profileId;
+        const result = await sessionService.leaveSession(sessionId, profileId);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error("Leave session error:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+};
+
+// TODO: implement cancel — host cancels an active session
+const cancelSession = (req, res) => {
+    const profileId = req.user.profileId;
+    const sessionId = req.params.id;
+
+}
+
+export {
+    createSession,
+    getNearbySessions,
+    getSessionById,
+    updateSessionStatus,
+    getActiveSession,
+    updateOpenSession,
+    joinSession,
+    leaveSession,
+    cancelSession
+};

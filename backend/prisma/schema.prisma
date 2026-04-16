@@ -64,11 +64,6 @@ enum SessionVisibility {
   INVITE_ONLY
 }
 
-enum PriceDest {
-  TO_HOST
-  TO_VENUE
-}
-
 enum ParticipantStatus {
   INVITED
   JOINED
@@ -116,7 +111,6 @@ model GameSession {
   hostId         Int
   host           Profile           @relation(fields: [hostId], references: [id])
   price          Float             @default(0)
-  priceDest      PriceDest?
   spotsAvailable Int
   spotsFilled    Int               @default(0)
   startTime      DateTime
