@@ -55,11 +55,11 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
-        name="host"
+        name="games"
         options={{
-          title: 'Host',
+          title: 'Games',
           tabBarIcon: ({ color, size }) => (
-            <Ionicons name="dice-outline" size={size} color={color} />
+            <Ionicons name="game-controller-outline" size={size} color={color} />
           ),
         }}
       />

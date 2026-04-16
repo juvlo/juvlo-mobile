@@ -14,7 +14,9 @@ import {colors} from '../theme';
 import {styles} from './styles/HomeScreenStyles';
 import {useAuth} from '../context/AuthContext';
 import {useLocation} from '../context/LocationContext';
+import {useActiveSession} from '../context/ActiveSessionContext';
 import FilterSheet, {DEFAULT_FILTERS, Filters, hasActiveFilters} from '../components/HomeScreen/FilterSheet';
+import GameDetailSheet, {SessionDetail} from '../components/HomeScreen/GameDetailSheet';
 
 type Session = {
   id: number;
@@ -73,6 +75,9 @@ function buildQuery(search: string, filters: Filters, city: string | null): stri
 export default function HomeScreen() {
   const {profile, token} = useAuth();
   const {city} = useLocation();
+  // Used to block the Reserve button when the user is already in a game
+  const {activeSession: myActiveSession, refresh: refreshActiveSession} = useActiveSession();
+  const isInGame = myActiveSession !== null;
   const router = useRouter();
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
@@ -83,6 +88,8 @@ export default function HomeScreen() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [showFilters, setShowFilters] = useState(false);
+  // The session currently selected for the detail / reserve sheet
+  const [selectedSession, setSelectedSession] = useState<SessionDetail | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -204,8 +211,14 @@ export default function HomeScreen() {
           )}
           {!loading && !error && sessions.map((s) => {
             const isFull = s.spotsFilled >= s.spotsAvailable;
+            // Disable all interactions on this card if the user is already in a game
+            const blocked = isInGame;
             return (
-              <Pressable key={s.id} style={styles.gameCard}>
+              // Card is only tappable when the user is not already in a game
+              <Pressable
+                key={s.id}
+                style={[styles.gameCard, blocked && styles.gameCardBlocked]}
+                onPress={blocked ? undefined : () => setSelectedSession(s)}>
                 <View style={styles.gameCardTop}>
                   <Text style={styles.gameEmoji}>{getEmoji(s.type)}</Text>
                   <View style={styles.gameInfo}>
@@ -239,13 +252,21 @@ export default function HomeScreen() {
                         <Text style={styles.priceTagFreeText}>Free</Text>
                       </View>
                     )}
-                    {isFull ? (
-                      <Text style={styles.fullText}>Full</Text>
-                    ) : (
-                      <Pressable style={styles.reserveBtn}>
-                        <Text style={styles.reserveBtnText}>Reserve</Text>
-                      </Pressable>
-                    )}
+                    {/* Button is non-interactive when user is already in a game or when session is full */}
+                    <Pressable
+                      style={[
+                        styles.reserveBtn,
+                        (isFull || blocked) && styles.reserveBtnFull,
+                      ]}
+                      disabled={blocked}
+                      onPress={blocked ? undefined : (e) => {
+                        e.stopPropagation();
+                        setSelectedSession(s);
+                      }}>
+                      <Text style={[styles.reserveBtnText, (isFull || blocked) && styles.reserveBtnFullText]}>
+                        {isFull ? 'Full' : 'Reserve'}
+                      </Text>
+                    </Pressable>
                   </View>
                 </View>
               </Pressable>
@@ -266,6 +287,20 @@ export default function HomeScreen() {
           setFilters(f);
           setShowFilters(false);
         }}
+      />
+
+      {/* Game detail + reserve sheet — opens when user taps a card or Reserve button */}
+      <GameDetailSheet
+        visible={selectedSession !== null}
+        session={selectedSession}
+        onClose={() => setSelectedSession(null)}
+        onJoined={() => {
+          setSelectedSession(null);
+          fetchSessions();          // refresh list so spotsFilled is up to date
+          refreshActiveSession();   // update context so Reserve buttons disable immediately
+        }}
+        apiUrl={apiUrl ?? ''}
+        token={token ?? ''}
       />
     </SafeAreaView>
   );

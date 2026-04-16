@@ -12,14 +12,14 @@ export default function EmptyState({onHostGame}: EmptyStateProps) {
   return (
     <>
       <View style={styles.header}>
-        <Text style={styles.title}>Host</Text>
-        <Text style={styles.subtitle}>Set up a new game night</Text>
+        <Text style={styles.title}>Games</Text>
+        <Text style={styles.subtitle}>Host or join a game night</Text>
       </View>
       <View style={styles.emptyWrap}>
         <Text style={styles.emptyEmoji}>🎲</Text>
-        <Text style={styles.emptyTitle}>No active games</Text>
+        <Text style={styles.emptyTitle}>You're not in a game</Text>
         <Text style={styles.emptySub}>
-          Host a game and players nearby will find you
+          Host a game and players nearby will find you, or discover open games on the home tab
         </Text>
         <Pressable style={styles.hostBtn} onPress={onHostGame}>
           <Ionicons name="add" size={18} color={colors.white} />

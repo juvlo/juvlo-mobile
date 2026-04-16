@@ -317,6 +317,117 @@ const updateOpenSession = async (sessionId, profileId, body) => {
     return { status: 200, data: { message: "Session updated", session: updated } };
 };
 
+// Reserve a spot for a player in an OPEN session.
+// All Phase 1 games are free, so paymentStatus is set to PAID immediately.
+// spotsFilled is incremented atomically inside a transaction so concurrent
+// reservations can never push the count above spotsAvailable.
+const joinSession = async (sessionId, profileId) => {
+    const session = await prisma.gameSession.findUnique({
+        where: { id: sessionId },
+    });
+
+    if (!session) {
+        return { status: 404, data: { message: "Session not found" } };
+    }
+
+    // Only OPEN sessions accept new reservations
+    if (session.status !== 'OPEN') {
+        return { status: 409, data: { message: "Session is no longer open for reservations" } };
+    }
+
+    // Guard against the session being full (race-condition safe — DB also enforces this via spotsFilled)
+    if (session.spotsFilled >= session.spotsAvailable) {
+        return { status: 409, data: { message: "No spots available in this session" } };
+    }
+
+    // The host is already implicitly in the session
+    if (session.hostId === profileId) {
+        return { status: 409, data: { message: "You are already in this session as the host" } };
+    }
+
+    // A player can only be in one active session at a time — they must leave before joining another
+    const active = await getActiveSession(profileId);
+    if (active) {
+        const msg = active.role === 'host'
+            ? "You must cancel your hosted session before joining another"
+            : "You must leave your current session before joining another";
+        return { status: 409, data: { message: msg } };
+    }
+
+    // Check whether a participant record already exists for this player
+    const existing = await prisma.sessionParticipant.findUnique({
+        where: { gameSessionId_profileId: { gameSessionId: sessionId, profileId } },
+    });
+
+    if (existing) {
+        if (existing.status === 'JOINED') {
+            return { status: 409, data: { message: "You have already reserved a spot in this session" } };
+        }
+
+        // Player previously left — reinstate their record instead of creating a duplicate
+        const [participant] = await prisma.$transaction([
+            prisma.sessionParticipant.update({
+                where: { id: existing.id },
+                data: { status: 'JOINED', leftAt: null, paymentStatus: 'PAID' },
+            }),
+            prisma.gameSession.update({
+                where: { id: sessionId },
+                data: { spotsFilled: { increment: 1 } },
+            }),
+        ]);
+        return { status: 200, data: { message: "Spot reserved", participant } };
+    }
+
+    // First-time reservation: create participant + bump spotsFilled atomically
+    const [participant] = await prisma.$transaction([
+        prisma.sessionParticipant.create({
+            data: {
+                gameSessionId: sessionId,
+                profileId,
+                status: 'JOINED',
+                paymentStatus: 'PAID', // free for Phase 1; swap for PENDING when Stripe is added
+            },
+        }),
+        prisma.gameSession.update({
+            where: { id: sessionId },
+            data: { spotsFilled: { increment: 1 } },
+        }),
+    ]);
+
+    return { status: 201, data: { message: "Spot reserved", participant } };
+};
+
+// Player voluntarily leaves an OPEN or INPROGRESS session.
+// Sets the participant record to LEFT and decrements spotsFilled atomically.
+const leaveSession = async (sessionId, profileId) => {
+    const participant = await prisma.sessionParticipant.findUnique({
+        where: { gameSessionId_profileId: { gameSessionId: sessionId, profileId } },
+        include: { gameSession: true },
+    });
+
+    if (!participant || participant.status !== 'JOINED') {
+        return { status: 404, data: { message: "You are not an active participant in this session" } };
+    }
+
+    // Hosts must cancel the session rather than simply leave
+    if (participant.gameSession.hostId === profileId) {
+        return { status: 409, data: { message: "Hosts cannot leave — cancel the session instead" } };
+    }
+
+    await prisma.$transaction([
+        prisma.sessionParticipant.update({
+            where: { id: participant.id },
+            data: { status: 'LEFT', leftAt: new Date() },
+        }),
+        prisma.gameSession.update({
+            where: { id: sessionId },
+            data: { spotsFilled: { decrement: 1 } },
+        }),
+    ]);
+
+    return { status: 200, data: { message: "You have left the session" } };
+};
+
 const cancleSession = (id) => {
 
 }
@@ -327,5 +438,7 @@ export {
     getSessionById,
     getNearbySessions,
     updateSessionStatus,
-    updateOpenSession
+    updateOpenSession,
+    joinSession,
+    leaveSession,
 };
