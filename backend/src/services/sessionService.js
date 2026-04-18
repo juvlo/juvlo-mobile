@@ -1,5 +1,6 @@
 import { PrismaClient, Prisma } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { getIo } from '../socket/io.js';
 
 const adapter = new PrismaPg(process.env.DATABASE_URL);
 const prisma = new PrismaClient({ adapter });
@@ -317,10 +318,8 @@ const updateOpenSession = async (sessionId, profileId, body) => {
     return { status: 200, data: { message: "Session updated", session: updated } };
 };
 
-// Reserve a spot for a player in an OPEN session.
-// All Phase 1 games are free, so paymentStatus is set to PAID immediately.
-// spotsFilled is incremented atomically inside a transaction so concurrent
-// reservations can never push the count above spotsAvailable.
+// Join an OPEN session immediately. spotsFilled is incremented atomically inside
+// a transaction so concurrent joins can never push the count above spotsAvailable.
 const joinSession = async (sessionId, profileId) => {
     const session = await prisma.gameSession.findUnique({
         where: { id: sessionId },
@@ -330,22 +329,18 @@ const joinSession = async (sessionId, profileId) => {
         return { status: 404, data: { message: "Session not found" } };
     }
 
-    // Only OPEN sessions accept new reservations
     if (session.status !== 'OPEN') {
         return { status: 409, data: { message: "Session is no longer open for reservations" } };
     }
 
-    // Guard against the session being full (race-condition safe — DB also enforces this via spotsFilled)
     if (session.spotsFilled >= session.spotsAvailable) {
         return { status: 409, data: { message: "No spots available in this session" } };
     }
 
-    // The host is already implicitly in the session
     if (session.hostId === profileId) {
         return { status: 409, data: { message: "You are already in this session as the host" } };
     }
 
-    // A player can only be in one active session at a time — they must leave before joining another
     const active = await getActiveSession(profileId);
     if (active) {
         const msg = active.role === 'host'
@@ -354,7 +349,6 @@ const joinSession = async (sessionId, profileId) => {
         return { status: 409, data: { message: msg } };
     }
 
-    // Check whether a participant record already exists for this player
     const existing = await prisma.sessionParticipant.findUnique({
         where: { gameSessionId_profileId: { gameSessionId: sessionId, profileId } },
     });
@@ -363,8 +357,10 @@ const joinSession = async (sessionId, profileId) => {
         if (existing.status === 'JOINED') {
             return { status: 409, data: { message: "You have already reserved a spot in this session" } };
         }
-
-        // Player previously left — reinstate their record instead of creating a duplicate
+        if (existing.status === 'KICKED') {
+            return { status: 403, data: { message: "You have been removed from this session by the host" } };
+        }
+        // Previously LEFT — reinstate atomically
         const [participant] = await prisma.$transaction([
             prisma.sessionParticipant.update({
                 where: { id: existing.id },
@@ -378,15 +374,9 @@ const joinSession = async (sessionId, profileId) => {
         return { status: 200, data: { message: "Spot reserved", participant } };
     }
 
-    // First-time reservation: create participant + bump spotsFilled atomically
     const [participant] = await prisma.$transaction([
         prisma.sessionParticipant.create({
-            data: {
-                gameSessionId: sessionId,
-                profileId,
-                status: 'JOINED',
-                paymentStatus: 'PAID', // free for Phase 1; swap for PENDING when Stripe is added
-            },
+            data: { gameSessionId: sessionId, profileId, status: 'JOINED', paymentStatus: 'PAID' },
         }),
         prisma.gameSession.update({
             where: { id: sessionId },
@@ -395,6 +385,48 @@ const joinSession = async (sessionId, profileId) => {
     ]);
 
     return { status: 201, data: { message: "Spot reserved", participant } };
+};
+
+// Host kicks a JOINED participant. Updates their record to KICKED, decrements
+// spotsFilled, and notifies the player and all session members via WebSocket.
+const kickParticipant = async (sessionId, participantId, hostProfileId) => {
+    const participant = await prisma.sessionParticipant.findUnique({
+        where: { id: participantId },
+        include: { gameSession: true },
+    });
+
+    if (!participant || participant.gameSessionId !== sessionId) {
+        return { status: 404, data: { message: "Participant not found" } };
+    }
+    if (participant.gameSession.hostId !== hostProfileId) {
+        return { status: 403, data: { message: "Only the host can kick participants" } };
+    }
+    if (participant.profileId === hostProfileId) {
+        return { status: 400, data: { message: "You cannot kick yourself" } };
+    }
+    if (participant.status !== 'JOINED') {
+        return { status: 409, data: { message: "Participant is not active in this session" } };
+    }
+
+    await prisma.$transaction([
+        prisma.sessionParticipant.update({
+            where: { id: participantId },
+            data: { status: 'KICKED', leftAt: new Date() },
+        }),
+        prisma.gameSession.update({
+            where: { id: sessionId },
+            data: { spotsFilled: { decrement: 1 } },
+        }),
+    ]);
+
+    const io = getIo();
+    io?.to(`user:${participant.profileId}`).emit('you-were-kicked', { sessionId });
+    io?.to(`session:${sessionId}`).emit('participant-kicked', {
+        sessionId,
+        kickedProfileId: participant.profileId,
+    });
+
+    return { status: 200, data: { message: "Participant kicked" } };
 };
 
 // Player voluntarily leaves an OPEN or INPROGRESS session.
@@ -425,6 +457,11 @@ const leaveSession = async (sessionId, profileId) => {
         }),
     ]);
 
+    getIo()?.to(`session:${sessionId}`).emit('participant-left', {
+        sessionId,
+        leftProfileId: profileId,
+    });
+
     return { status: 200, data: { message: "You have left the session" } };
 };
 
@@ -441,4 +478,5 @@ export {
     updateOpenSession,
     joinSession,
     leaveSession,
+    kickParticipant,
 };

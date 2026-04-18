@@ -1,5 +1,6 @@
 import * as sessionService from '../services/sessionService.js';
 
+
 // POST /api/sessions — host creates a new game session
 const createSession = async (req, res) => {
     try {
@@ -125,11 +126,26 @@ const leaveSession = async (req, res) => {
     }
 };
 
+// PATCH /api/sessions/:id/participants/:pid/kick — host kicks a participant
+const kickParticipant = async (req, res) => {
+    try {
+        const sessionId = parseInt(req.params.id);
+        const participantId = parseInt(req.params.pid);
+        if (isNaN(sessionId) || isNaN(participantId)) {
+            return res.status(400).json({ message: "Invalid ID" });
+        }
+        const result = await sessionService.kickParticipant(sessionId, participantId, req.user.profileId);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error("Kick participant error:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+};
+
 // TODO: implement cancel — host cancels an active session
 const cancelSession = (req, res) => {
     const profileId = req.user.profileId;
     const sessionId = req.params.id;
-
 }
 
 export {
@@ -141,5 +157,6 @@ export {
     updateOpenSession,
     joinSession,
     leaveSession,
-    cancelSession
+    kickParticipant,
+    cancelSession,
 };
