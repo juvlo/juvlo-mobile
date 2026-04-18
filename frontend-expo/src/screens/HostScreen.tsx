@@ -28,7 +28,7 @@ type ActiveSessionData = {
     price: number;
     visibility: Visibility;
     host: {id: number; userName: string};
-    participants: {profile: {id: number; userName: string}}[];
+    participants: {id: number; profile: {id: number; userName: string}}[];
   };
 } | null;
 

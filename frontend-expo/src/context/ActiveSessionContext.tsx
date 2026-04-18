@@ -19,7 +19,7 @@ export type ActiveSessionData = {
     price: number;
     visibility: 'PUBLIC' | 'FRIENDS_ONLY' | 'INVITE_ONLY';
     host: {id: number; userName: string};
-    participants: {profile: {id: number; userName: string}}[];
+    participants: {id: number; profile: {id: number; userName: string}}[];
   };
 } | null;
 

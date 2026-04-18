@@ -26,16 +26,16 @@ function formatTime(iso: string) {
 
 interface ActiveSessionCardProps {
   activeSession: ActiveSessionData;
+  onPress?: () => void;
   onEdit?: () => void;
-  onCancel?: () => void;  // host only
-  onLeave?: () => void;   // player only
+  onCancel?: () => void;
 }
 
 export default function ActiveSessionCard({
   activeSession,
+  onPress,
   onEdit,
   onCancel,
-  onLeave,
 }: ActiveSessionCardProps) {
   if (!activeSession) return null;
   const {role, session} = activeSession;
@@ -46,7 +46,7 @@ export default function ActiveSessionCard({
       <Text style={styles.activeSectionLabel}>
         {role === 'host' ? '🎯 Your Active Game' : '🎮 Currently Playing'}
       </Text>
-      <View style={styles.activeCard}>
+      <Pressable style={styles.activeCard} onPress={onPress}>
         {/* Title row */}
         <View style={styles.activeCardHeader}>
           <Text style={styles.activeEmoji}>{getEmoji(session.type)}</Text>
@@ -89,34 +89,32 @@ export default function ActiveSessionCard({
           ))}
         </View>
 
-        {/* Actions — host gets Edit + Cancel; player gets Leave */}
-        <View style={styles.actionsRow}>
-          {role === 'host' ? (
-            <>
-              {!isInProgress && onEdit && (
-                <Pressable style={styles.editBtn} onPress={onEdit}>
-                  <Ionicons name="pencil-outline" size={14} color={colors.accent} />
-                  <Text style={styles.editBtnText}>Edit</Text>
-                </Pressable>
-              )}
-              {onCancel && (
-                <Pressable style={styles.cancelSessionBtn} onPress={onCancel}>
-                  <Ionicons name="close-circle-outline" size={14} color={colors.red} />
-                  <Text style={styles.cancelSessionBtnText}>Cancel Game</Text>
-                </Pressable>
-              )}
-            </>
-          ) : (
-            // Player: can leave the session
-            onLeave && (
-              <Pressable style={styles.cancelSessionBtn} onPress={onLeave}>
-                <Ionicons name="exit-outline" size={14} color={colors.red} />
-                <Text style={styles.cancelSessionBtnText}>Leave Game</Text>
+        {/* Actions — host only: Edit + Cancel */}
+        {role === 'host' && (
+          <View style={styles.actionsRow}>
+            {!isInProgress && onEdit && (
+              <Pressable style={styles.editBtn} onPress={onEdit}>
+                <Ionicons name="pencil-outline" size={14} color={colors.accent} />
+                <Text style={styles.editBtnText}>Edit</Text>
               </Pressable>
-            )
-          )}
-        </View>
-      </View>
+            )}
+            {onCancel && (
+              <Pressable style={styles.cancelSessionBtn} onPress={onCancel}>
+                <Ionicons name="close-circle-outline" size={14} color={colors.red} />
+                <Text style={styles.cancelSessionBtnText}>Cancel Game</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
+
+        {/* Tap hint for players */}
+        {role === 'player' && (
+          <View style={styles.actionsRow}>
+            <Ionicons name="chevron-forward-outline" size={14} color={colors.muted} />
+            <Text style={[styles.detailText, {color: colors.muted}]}>Tap to view details</Text>
+          </View>
+        )}
+      </Pressable>
     </View>
   );
 }

@@ -1,10 +1,11 @@
-import React, {useState} from 'react';
+import React, {useState, useEffect} from 'react';
 import {Text, View, ScrollView, Alert} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {useFocusEffect} from 'expo-router';
+import {useFocusEffect, router} from 'expo-router';
 import {useCallback} from 'react';
 import {useAuth} from '../context/AuthContext';
 import {useActiveSession} from '../context/ActiveSessionContext';
+import {useSocket} from '../context/SocketContext';
 import ActiveSessionCard from '../components/HostScreen/ActiveSessionCard';
 import HostGameModal from '../components/HostScreen/HostGameModal';
 import LoadingState from '../components/HostScreen/LoadingState';
@@ -24,6 +25,7 @@ async function parseApiResponse(res: Response) {
 export default function GamesScreen() {
   const {token} = useAuth();
   const {activeSession, loading, refresh} = useActiveSession();
+  const {socket} = useSocket();
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
   const [submitting, setSubmitting] = useState(false);
@@ -53,6 +55,35 @@ export default function GamesScreen() {
     parseInt(spotsAvailable) >= 2 &&
     startTime !== null &&
     (price === '' || parseFloat(price) <= 10);
+
+  // Join the session room and react to kick events so the card updates
+  // even when the player is on this screen rather than game-detail
+  useEffect(() => {
+    if (!socket || !activeSession) return;
+
+    const sessionId = activeSession.session.id;
+    socket.emit('join-session-room', sessionId);
+
+    socket.on('you-were-kicked', () => {
+      refresh();
+      Alert.alert('Removed', 'You have been removed from this game by the host.');
+    });
+
+    socket.on('participant-kicked', () => {
+      refresh();
+    });
+
+    socket.on('participant-left', () => {
+      refresh();
+    });
+
+    return () => {
+      socket.emit('leave-session-room', sessionId);
+      socket.off('you-were-kicked');
+      socket.off('participant-kicked');
+      socket.off('participant-left');
+    };
+  }, [socket, activeSession?.session.id]);
 
   // Refresh the active session every time the tab comes into focus
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
@@ -188,41 +219,6 @@ export default function GamesScreen() {
     }
   };
 
-  // ── Player actions ──────────────────────────────────────────────────────────
-
-  const handleLeave = () => {
-    Alert.alert(
-      'Leave Game',
-      'Are you sure you want to leave this game?',
-      [
-        {text: 'No', style: 'cancel'},
-        {
-          text: 'Leave',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const res = await fetch(
-                `${apiUrl}/api/sessions/${activeSession!.session.id}/leave`,
-                {
-                  method: 'POST',
-                  headers: {Authorization: `Bearer ${token}`},
-                },
-              );
-              const {json, text} = await parseApiResponse(res);
-              if (!res.ok) {
-                Alert.alert('Error', json?.message || `Could not leave: ${text.slice(0, 200)}`);
-                return;
-              }
-              refresh();
-            } catch (e: any) {
-              Alert.alert('Error', e.message);
-            }
-          },
-        },
-      ],
-    );
-  };
-
   // ── Render ──────────────────────────────────────────────────────────────────
 
   if (loading) return <LoadingState />;
@@ -240,9 +236,9 @@ export default function GamesScreen() {
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
             <ActiveSessionCard
               activeSession={activeSession}
+              onPress={() => router.push('/game-detail')}
               onEdit={activeSession.role === 'host' ? handleOpenEdit : undefined}
               onCancel={activeSession.role === 'host' ? handleCancel : undefined}
-              onLeave={activeSession.role === 'player' ? handleLeave : undefined}
             />
           </ScrollView>
         </>

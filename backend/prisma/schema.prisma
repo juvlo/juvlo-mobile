@@ -66,9 +66,12 @@ enum SessionVisibility {
 
 enum ParticipantStatus {
   INVITED
+  PENDING
   JOINED
   LEFT
   KICKED
+  DENIED
+  EXPIRED
   DNF
 }
 

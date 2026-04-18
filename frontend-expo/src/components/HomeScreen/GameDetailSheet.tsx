@@ -316,13 +316,13 @@ const s = StyleSheet.create({
   },
   detailRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     paddingVertical: 11,
     paddingHorizontal: spacing.lg,
     borderBottomWidth: 1,
     borderBottomColor: colors.bg2,
   },
-  detailIcon: {marginRight: 10},
+  detailIcon: {marginRight: 10, marginTop: 2},
   detailLabel: {
     flex: 1,
     fontFamily: fonts.sans,
