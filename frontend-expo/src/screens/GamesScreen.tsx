@@ -1,11 +1,10 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState} from 'react';
 import {Text, View, ScrollView, Alert} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useFocusEffect, router} from 'expo-router';
 import {useCallback} from 'react';
 import {useAuth} from '../context/AuthContext';
 import {useActiveSession} from '../context/ActiveSessionContext';
-import {useSocket} from '../context/SocketContext';
 import ActiveSessionCard from '../components/HostScreen/ActiveSessionCard';
 import HostGameModal from '../components/HostScreen/HostGameModal';
 import LoadingState from '../components/HostScreen/LoadingState';
@@ -25,7 +24,6 @@ async function parseApiResponse(res: Response) {
 export default function GamesScreen() {
   const {token} = useAuth();
   const {activeSession, loading, refresh} = useActiveSession();
-  const {socket} = useSocket();
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
   const [submitting, setSubmitting] = useState(false);
@@ -55,35 +53,6 @@ export default function GamesScreen() {
     parseInt(spotsAvailable) >= 2 &&
     startTime !== null &&
     (price === '' || parseFloat(price) <= 10);
-
-  // Join the session room and react to kick events so the card updates
-  // even when the player is on this screen rather than game-detail
-  useEffect(() => {
-    if (!socket || !activeSession) return;
-
-    const sessionId = activeSession.session.id;
-    socket.emit('join-session-room', sessionId);
-
-    socket.on('you-were-kicked', () => {
-      refresh();
-      Alert.alert('Removed', 'You have been removed from this game by the host.');
-    });
-
-    socket.on('participant-kicked', () => {
-      refresh();
-    });
-
-    socket.on('participant-left', () => {
-      refresh();
-    });
-
-    return () => {
-      socket.emit('leave-session-room', sessionId);
-      socket.off('you-were-kicked');
-      socket.off('participant-kicked');
-      socket.off('participant-left');
-    };
-  }, [socket, activeSession?.session.id]);
 
   // Refresh the active session every time the tab comes into focus
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));

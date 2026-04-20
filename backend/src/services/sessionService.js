@@ -265,6 +265,14 @@ const updateSessionStatus = async (sessionId, profileId, newStatus) => {
         }
     });
 
+    // if the session is cancled notify all users that are in that session
+    if (newStatus === 'CANCELLED') {
+        getIo()?.to(`session:${sessionId}`).emit('session-cancelled', {
+            sessionId,
+            hostProfileId: session.hostId,
+        });
+    }
+
     return { status: 200, data: { message: "Session status updated", session: updated } };
 };
 
@@ -371,6 +379,7 @@ const joinSession = async (sessionId, profileId) => {
                 data: { spotsFilled: { increment: 1 } },
             }),
         ]);
+        getIo()?.to(`session:${sessionId}`).emit('participant-joined', { sessionId, profileId });
         return { status: 200, data: { message: "Spot reserved", participant } };
     }
 
@@ -384,6 +393,7 @@ const joinSession = async (sessionId, profileId) => {
         }),
     ]);
 
+    getIo()?.to(`session:${sessionId}`).emit('participant-joined', { sessionId, profileId });
     return { status: 201, data: { message: "Spot reserved", participant } };
 };
 

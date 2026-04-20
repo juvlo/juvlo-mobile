@@ -1,4 +1,4 @@
-import React, {useEffect} from 'react';
+import React from 'react';
 import {
   View,
   Text,
@@ -14,7 +14,6 @@ import {router} from 'expo-router';
 import {Ionicons} from '@expo/vector-icons';
 import {useActiveSession} from '../src/context/ActiveSessionContext';
 import {useAuth} from '../src/context/AuthContext';
-import {useSocket} from '../src/context/SocketContext';
 import {colors, fonts, fontSizes, spacing, radii} from '../src/theme';
 
 const GAME_EMOJI: Record<string, string> = {
@@ -62,39 +61,7 @@ async function parseApiResponse(res: Response) {
 export default function GameDetailScreen() {
   const {activeSession, refresh} = useActiveSession();
   const {token} = useAuth();
-  const {socket} = useSocket();
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
-
-  const sessionId = activeSession?.session.id;
-
-  // Join the session socket room and handle real-time events
-  useEffect(() => {
-    if (!socket || !sessionId) return;
-
-    socket.emit('join-session-room', sessionId);
-
-    // Kicked player: navigate away immediately
-    socket.on('you-were-kicked', () => {
-      refresh();
-      router.back();
-      Alert.alert('Removed', 'You have been removed from this game by the host.');
-    });
-
-    socket.on('participant-kicked', () => {
-      refresh();
-    });
-
-    socket.on('participant-left', () => {
-      refresh();
-    });
-
-    return () => {
-      socket.emit('leave-session-room', sessionId);
-      socket.off('you-were-kicked');
-      socket.off('participant-kicked');
-      socket.off('participant-left');
-    };
-  }, [socket, sessionId]);
 
   if (!activeSession) {
     router.back();

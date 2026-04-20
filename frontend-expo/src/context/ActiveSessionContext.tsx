@@ -1,5 +1,7 @@
 import React, {createContext, useContext, useState, useCallback, useEffect} from 'react';
+import {Alert} from 'react-native';
 import {useAuth} from './AuthContext';
+import {useSocket} from './SocketContext';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -35,7 +37,8 @@ type ActiveSessionContextType = {
 const ActiveSessionContext = createContext<ActiveSessionContextType | undefined>(undefined);
 
 export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
-  const {token} = useAuth();
+  const {token, profile} = useAuth();
+  const {socket} = useSocket();
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
   const [activeSession, setActiveSession] = useState<ActiveSessionData>(null);
@@ -69,6 +72,44 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  // Global session room subscription — persists across all screens so events
+  // are never missed when the user navigates away from the game screens.
+  useEffect(() => {
+    if (!socket || !activeSession) return;
+
+    const sessionId = activeSession.session.id;
+    socket.emit('join-session-room', sessionId);
+
+    const onParticipantJoined = () => refresh();
+    const onParticipantLeft = () => refresh();
+    const onParticipantKicked = () => refresh();
+    const onYouWereKicked = () => {
+      refresh();
+      Alert.alert('Removed', 'You have been removed from this game by the host.');
+    };
+    const onSessionCancelled = ({hostProfileId}: {hostProfileId: number}) => {
+      refresh();
+      if (profile?.id !== hostProfileId) {
+        Alert.alert('Game Cancelled', 'The host has cancelled this game.');
+      }
+    };
+
+    socket.on('participant-joined', onParticipantJoined);
+    socket.on('participant-left', onParticipantLeft);
+    socket.on('participant-kicked', onParticipantKicked);
+    socket.on('you-were-kicked', onYouWereKicked);
+    socket.on('session-cancelled', onSessionCancelled);
+
+    return () => {
+      socket.emit('leave-session-room', sessionId);
+      socket.off('participant-joined', onParticipantJoined);
+      socket.off('participant-left', onParticipantLeft);
+      socket.off('participant-kicked', onParticipantKicked);
+      socket.off('you-were-kicked', onYouWereKicked);
+      socket.off('session-cancelled', onSessionCancelled);
+    };
+  }, [socket, activeSession?.session.id]);
 
   return (
     <ActiveSessionContext.Provider value={{activeSession, loading, refresh}}>
