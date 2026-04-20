@@ -94,12 +94,14 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
         Alert.alert('Game Cancelled', 'The host has cancelled this game.');
       }
     };
+    const onSessionStarted = () => refresh();
 
     socket.on('participant-joined', onParticipantJoined);
     socket.on('participant-left', onParticipantLeft);
     socket.on('participant-kicked', onParticipantKicked);
     socket.on('you-were-kicked', onYouWereKicked);
     socket.on('session-cancelled', onSessionCancelled);
+    socket.on('session-started', onSessionStarted);
 
     return () => {
       socket.emit('leave-session-room', sessionId);
@@ -108,6 +110,7 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
       socket.off('participant-kicked', onParticipantKicked);
       socket.off('you-were-kicked', onYouWereKicked);
       socket.off('session-cancelled', onSessionCancelled);
+      socket.off('session-started', onSessionStarted);
     };
   }, [socket, activeSession?.session.id]);
 

@@ -72,6 +72,35 @@ export default function GamesScreen() {
 
   // ── Host actions ────────────────────────────────────────────────────────────
 
+  const handleStartGame = () => {
+    Alert.alert('Start Game', 'This will lock the session and begin the game. Ready?', [
+      {text: 'Not yet', style: 'cancel'},
+      {
+        text: 'Start Game',
+        onPress: async () => {
+          try {
+            const res = await fetch(
+              `${apiUrl}/api/sessions/${activeSession!.session.id}/status`,
+              {
+                method: 'PATCH',
+                headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`},
+                body: JSON.stringify({status: 'INPROGRESS'}),
+              },
+            );
+            const {json, text} = await parseApiResponse(res);
+            if (!res.ok) {
+              Alert.alert('Error', json?.message || `Could not start game: ${text.slice(0, 200)}`);
+              return;
+            }
+            refresh();
+          } catch (e: any) {
+            Alert.alert('Error', e.message);
+          }
+        },
+      },
+    ]);
+  };
+
   const handleCancel = () => {
     Alert.alert(
       'Cancel Game',
@@ -208,6 +237,7 @@ export default function GamesScreen() {
               onPress={() => router.push('/game-detail')}
               onEdit={activeSession.role === 'host' ? handleOpenEdit : undefined}
               onCancel={activeSession.role === 'host' ? handleCancel : undefined}
+              onStartGame={activeSession.role === 'host' ? handleStartGame : undefined}
             />
           </ScrollView>
         </>

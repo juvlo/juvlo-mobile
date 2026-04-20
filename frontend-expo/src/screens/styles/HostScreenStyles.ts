@@ -144,6 +144,37 @@ export const styles = StyleSheet.create({
     letterSpacing: 0.5,
   },
 
+  /* ── Start Game ── */
+  startGameBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.md,
+    backgroundColor: colors.accent,
+  },
+  startGameBtnText: {
+    fontSize: fontSizes.sm,
+    fontWeight: '700',
+    color: colors.white,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  startGameHint: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingVertical: spacing.sm,
+  },
+  startGameHintText: {
+    fontSize: fontSizes.sm,
+    color: colors.muted,
+  },
+
   /* ── Card Actions (Edit / Cancel) ── */
   actionsRow: {
     flexDirection: 'row',

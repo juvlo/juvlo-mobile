@@ -29,6 +29,7 @@ interface ActiveSessionCardProps {
   onPress?: () => void;
   onEdit?: () => void;
   onCancel?: () => void;
+  onStartGame?: () => void;
 }
 
 export default function ActiveSessionCard({
@@ -36,6 +37,7 @@ export default function ActiveSessionCard({
   onPress,
   onEdit,
   onCancel,
+  onStartGame,
 }: ActiveSessionCardProps) {
   if (!activeSession) return null;
   const {role, session} = activeSession;
@@ -89,22 +91,41 @@ export default function ActiveSessionCard({
           ))}
         </View>
 
-        {/* Actions — host only: Edit + Cancel */}
+        {/* Actions — host only */}
         {role === 'host' && (
-          <View style={styles.actionsRow}>
-            {!isInProgress && onEdit && (
-              <Pressable style={styles.editBtn} onPress={onEdit}>
-                <Ionicons name="pencil-outline" size={14} color={colors.accent} />
-                <Text style={styles.editBtnText}>Edit</Text>
-              </Pressable>
+          <>
+            {!isInProgress && (
+              <View style={styles.actionsRow}>
+                {onStartGame && session.spotsFilled >= 2 ? (
+                  <Pressable style={styles.startGameBtn} onPress={onStartGame}>
+                    <Ionicons name="play-circle-outline" size={14} color={colors.white} />
+                    <Text style={styles.startGameBtnText}>Start Game</Text>
+                  </Pressable>
+                ) : (
+                  <View style={styles.startGameHint}>
+                    <Ionicons name="people-outline" size={13} color={colors.muted} />
+                    <Text style={styles.startGameHintText}>
+                      Need {2 - session.spotsFilled} more player{2 - session.spotsFilled !== 1 ? 's' : ''} to start
+                    </Text>
+                  </View>
+                )}
+              </View>
             )}
-            {onCancel && (
-              <Pressable style={styles.cancelSessionBtn} onPress={onCancel}>
-                <Ionicons name="close-circle-outline" size={14} color={colors.red} />
-                <Text style={styles.cancelSessionBtnText}>Cancel Game</Text>
-              </Pressable>
-            )}
-          </View>
+            <View style={styles.actionsRow}>
+              {!isInProgress && onEdit && (
+                <Pressable style={styles.editBtn} onPress={onEdit}>
+                  <Ionicons name="pencil-outline" size={14} color={colors.accent} />
+                  <Text style={styles.editBtnText}>Edit</Text>
+                </Pressable>
+              )}
+              {onCancel && (
+                <Pressable style={styles.cancelSessionBtn} onPress={onCancel}>
+                  <Ionicons name="close-circle-outline" size={14} color={colors.red} />
+                  <Text style={styles.cancelSessionBtnText}>Cancel Game</Text>
+                </Pressable>
+              )}
+            </View>
+          </>
         )}
 
         {/* Tap hint for players */}

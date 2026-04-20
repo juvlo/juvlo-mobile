@@ -247,6 +247,17 @@ const updateSessionStatus = async (sessionId, profileId, newStatus) => {
     }
 
     const updateData = { status: newStatus };
+
+    if (newStatus === 'INPROGRESS') {
+        const joinedCount = await prisma.sessionParticipant.count({
+            where: { gameSessionId: sessionId, status: 'JOINED' },
+        });
+        if (joinedCount < 2) {
+            return { status: 400, data: { message: "At least 2 players must be joined to start the game" } };
+        }
+        updateData.startTime = new Date();
+    }
+
     if (newStatus === 'CLOSED' && !session.endTime) {
         updateData.endTime = new Date();
     }
@@ -256,8 +267,6 @@ const updateSessionStatus = async (sessionId, profileId, newStatus) => {
         data: updateData,
         include: {
             host: { select: { id: true, userName: true } },
-
-            
             participants: {
                 where: { status: 'JOINED' },
                 include: { profile: { select: { id: true, userName: true } } }
@@ -265,11 +274,23 @@ const updateSessionStatus = async (sessionId, profileId, newStatus) => {
         }
     });
 
-    // if the session is cancled notify all users that are in that session
+    const io = getIo();
+    const timestamp = new Date().toISOString();
+
+    if (newStatus === 'INPROGRESS') {
+        io?.to(`session:${sessionId}`).emit('session-started', {
+            sessionId,
+            startedAt: updated.startTime,
+            participants: updated.participants,
+            timestamp,
+        });
+    }
+
     if (newStatus === 'CANCELLED') {
-        getIo()?.to(`session:${sessionId}`).emit('session-cancelled', {
+        io?.to(`session:${sessionId}`).emit('session-cancelled', {
             sessionId,
             hostProfileId: session.hostId,
+            timestamp,
         });
     }
 
