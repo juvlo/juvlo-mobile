@@ -5,50 +5,85 @@ import { getIo } from '../socket/io.js';
 const adapter = new PrismaPg(process.env.DATABASE_URL);
 const prisma = new PrismaClient({ adapter });
 
+const sessionInclude = {
+    host: { select: { id: true, userName: true } },
+    participants: {
+        where: { status: 'JOINED' },
+        include: { profile: { select: { id: true, userName: true } } },
+    },
+    gameResult: {
+        include: { winner: { select: { id: true, userName: true } } },
+    },
+    playerRecords: true,
+};
+
+const buildSessionResponse = (role, session, profileId) => {
+    const { playerRecords, gameResult, ...rest } = session;
+    const myRecord = playerRecords?.find(r => r.profileId === profileId) ?? null;
+    const confirmedCount = playerRecords?.filter(r => r.confirmed && !r.disputed).length ?? 0;
+    const totalCount = playerRecords?.length ?? 0;
+
+    return {
+        role,
+        session: {
+            ...rest,
+            gameResult: gameResult ? {
+                id: gameResult.id,
+                winnerId: gameResult.winnerId,
+                winnerName: gameResult.winner.userName,
+                confirmedByAll: gameResult.confirmedByAll,
+                confirmed: confirmedCount,
+                total: totalCount,
+            } : null,
+            myRecord: myRecord ? {
+                result: myRecord.result,
+                confirmed: myRecord.confirmed,
+                disputed: myRecord.disputed,
+            } : null,
+        },
+    };
+};
+
 const getActiveSession = async (profileId) => {
-    // Check if user is hosting an OPEN or INPROGRESS session
+    const activeStatuses = ['OPEN', 'INPROGRESS'];
+    const pendingResultWhere = {
+        OR: [
+            { gameResult: null },
+            { gameResult: { confirmedByAll: false } },
+        ],
+    };
+
+    // Host: OPEN/INPROGRESS first, then CLOSED with unfinalized result
     const hostedSession = await prisma.gameSession.findFirst({
-        where: {
-            hostId: profileId,
-            status: { in: ['OPEN', 'INPROGRESS'] }
-        },
-        include: {
-            host: { select: { id: true, userName: true } },
-            participants: {
-                where: { status: 'JOINED' },
-                include: { profile: { select: { id: true, userName: true } } }
-            }
-        },
-        orderBy: { createdAt: 'desc' }
+        where: { hostId: profileId, status: { in: activeStatuses } },
+        include: sessionInclude,
+        orderBy: { createdAt: 'desc' },
     });
+    if (hostedSession) return buildSessionResponse('host', hostedSession, profileId);
 
-    if (hostedSession) {
-        return { role: 'host', session: hostedSession };
-    }
+    const closedHostedSession = await prisma.gameSession.findFirst({
+        where: { hostId: profileId, status: 'CLOSED', ...pendingResultWhere },
+        include: sessionInclude,
+        orderBy: { createdAt: 'desc' },
+    });
+    if (closedHostedSession) return buildSessionResponse('host', closedHostedSession, profileId);
 
-    // Check if user is a JOINED participant in an OPEN or INPROGRESS session
+    // Player: OPEN/INPROGRESS first, then CLOSED with unconfirmed record
     const participation = await prisma.sessionParticipant.findFirst({
+        where: { profileId, status: 'JOINED', gameSession: { status: { in: activeStatuses } } },
+        include: { gameSession: { include: sessionInclude } },
+    });
+    if (participation) return buildSessionResponse('player', participation.gameSession, profileId);
+
+    const closedParticipation = await prisma.sessionParticipant.findFirst({
         where: {
             profileId,
             status: 'JOINED',
-            gameSession: { status: { in: ['OPEN', 'INPROGRESS'] } }
+            gameSession: { status: 'CLOSED', ...pendingResultWhere },
         },
-        include: {
-            gameSession: {
-                include: {
-                    host: { select: { id: true, userName: true } },
-                    participants: {
-                        where: { status: 'JOINED' },
-                        include: { profile: { select: { id: true, userName: true } } }
-                    }
-                }
-            }
-        }
+        include: { gameSession: { include: sessionInclude } },
     });
-
-    if (participation) {
-        return { role: 'player', session: participation.gameSession };
-    }
+    if (closedParticipation) return buildSessionResponse('player', closedParticipation.gameSession, profileId);
 
     return null;
 };
@@ -291,6 +326,13 @@ const updateSessionStatus = async (sessionId, profileId, newStatus) => {
             sessionId,
             startedAt: updated.startTime,
             participants: updated.participants,
+            timestamp,
+        });
+    }
+
+    if (newStatus === 'CLOSED') {
+        io?.to(`session:${sessionId}`).emit('session-closed', {
+            sessionId,
             timestamp,
         });
     }
@@ -568,6 +610,137 @@ const transferHost = async (sessionId, hostProfileId, newHostProfileId) => {
     return { status: 200, data: { message: "Host transferred", session: updated } };
 };
 
+const recalculateStats = async (profileId) => {
+    const records = await prisma.playerGameRecord.findMany({
+        where: { profileId },
+        orderBy: { createdAt: 'desc' },
+    });
+
+    const gamesPlayed = records.length;
+    const wins = records.filter(r => r.result === 'WIN').length;
+    const winRate = gamesPlayed > 0 ? wins / gamesPlayed : 0;
+
+    let currentStreak = 0;
+    for (const r of records) {
+        if (r.result === 'WIN') currentStreak++;
+        else break;
+    }
+
+    const allStreaks = [];
+    let streak = 0;
+    for (const r of [...records].reverse()) {
+        if (r.result === 'WIN') { streak++; allStreaks.push(streak); }
+        else streak = 0;
+    }
+    const bestStreak = allStreaks.length > 0 ? Math.max(...allStreaks) : 0;
+
+    await prisma.profile.update({
+        where: { id: profileId },
+        data: { gamesPlayed, wins, winRate, currentStreak, bestStreak },
+    });
+};
+
+const logResult = async (sessionId, hostProfileId, winnerId) => {
+    const session = await prisma.gameSession.findUnique({
+        where: { id: sessionId },
+        include: {
+            participants: { where: { status: 'JOINED' } },
+            gameResult: true,
+        },
+    });
+
+    if (!session) return { status: 404, data: { message: 'Session not found' } };
+    if (session.hostId !== hostProfileId) return { status: 403, data: { message: 'Only the host can log results' } };
+    if (session.status !== 'CLOSED') return { status: 400, data: { message: 'Session must be closed before logging results' } };
+    if (session.gameResult) return { status: 409, data: { message: 'Result already logged for this session' } };
+
+    const isParticipant = session.participants.some(p => p.profileId === winnerId);
+    if (!isParticipant) return { status: 400, data: { message: 'Winner must be a participant in this session' } };
+
+    const [gameResult] = await prisma.$transaction([
+        prisma.gameResult.create({
+            data: { gameSessionId: sessionId, winnerId, confirmedByAll: false },
+            include: { winner: { select: { id: true, userName: true } } },
+        }),
+        ...session.participants.map(p =>
+            prisma.playerGameRecord.create({
+                data: {
+                    gameSessionId: sessionId,
+                    profileId: p.profileId,
+                    result: p.profileId === winnerId ? 'WIN' : 'LOSS',
+                    confirmed: false,
+                    disputed: false,
+                },
+            })
+        ),
+    ]);
+
+    getIo()?.to(`session:${sessionId}`).emit('session-winner-logged', {
+        sessionId,
+        winnerId,
+        winnerName: gameResult.winner.userName,
+        timestamp: new Date().toISOString(),
+    });
+
+    return { status: 201, data: { message: 'Result logged', gameResult } };
+};
+
+const confirmResult = async (sessionId, profileId, approved) => {
+    const record = await prisma.playerGameRecord.findUnique({
+        where: { gameSessionId_profileId: { gameSessionId: sessionId, profileId } },
+    });
+
+    if (!record) return { status: 404, data: { message: 'No game record found for this player' } };
+    if (record.confirmed || record.disputed) return { status: 409, data: { message: 'You have already responded to this result' } };
+
+    await prisma.playerGameRecord.update({
+        where: { id: record.id },
+        data: approved ? { confirmed: true } : { disputed: true },
+    });
+
+    const allRecords = await prisma.playerGameRecord.findMany({ where: { gameSessionId: sessionId } });
+    const total = allRecords.length;
+    const confirmedCount = allRecords.filter(r => r.confirmed && !r.disputed).length;
+    const disputedCount = allRecords.filter(r => r.disputed).length;
+    const respondedCount = allRecords.filter(r => r.confirmed || r.disputed).length;
+
+    const io = getIo();
+    const timestamp = new Date().toISOString();
+
+    io?.to(`session:${sessionId}`).emit('session-result-update', {
+        sessionId,
+        confirmed: confirmedCount,
+        disputed: disputedCount,
+        total,
+        timestamp,
+    });
+
+    // Finalize when everyone has responded and majority approved
+    if (respondedCount === total && confirmedCount > total / 2) {
+        await prisma.gameResult.update({
+            where: { gameSessionId: sessionId },
+            data: { confirmedByAll: true },
+        });
+
+        const gameResult = await prisma.gameResult.findUnique({
+            where: { gameSessionId: sessionId },
+            include: { winner: { select: { id: true, userName: true } } },
+        });
+
+        await Promise.all(allRecords.map(r => recalculateStats(r.profileId)));
+
+        io?.to(`session:${sessionId}`).emit('session-result-finalized', {
+            sessionId,
+            winnerId: gameResult.winnerId,
+            winnerName: gameResult.winner.userName,
+            statsUpdated: true,
+            timestamp,
+        });
+    }
+
+    return { status: 200, data: { message: approved ? 'Result confirmed' : 'Result disputed' } };
+};
+
 export {
     getActiveSession,
     createSession,
@@ -579,4 +752,6 @@ export {
     leaveSession,
     kickParticipant,
     transferHost,
+    logResult,
+    confirmResult,
 };

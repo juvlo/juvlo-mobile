@@ -93,6 +93,12 @@ export const styles = StyleSheet.create({
   statusTextInProgress: {
     color: colors.amber,
   },
+  statusClosed: {
+    backgroundColor: '#fee2e2',
+  },
+  statusTextClosed: {
+    color: colors.red,
+  },
   activeCardDetails: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -142,6 +148,37 @@ export const styles = StyleSheet.create({
     overflow: 'hidden',
     textTransform: 'uppercase',
     letterSpacing: 0.5,
+  },
+
+  /* ── End Game ── */
+  endGameBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingVertical: spacing.sm,
+    borderRadius: radii.md,
+    backgroundColor: colors.red,
+  },
+  endGameBtnText: {
+    fontSize: fontSizes.sm,
+    fontWeight: '700',
+    color: colors.white,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  closedHint: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingVertical: spacing.sm,
+  },
+  closedHintText: {
+    fontSize: fontSizes.sm,
+    color: colors.muted,
   },
 
   /* ── Start Game ── */

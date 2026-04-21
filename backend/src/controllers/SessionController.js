@@ -143,6 +143,36 @@ const kickParticipant = async (req, res) => {
     }
 };
 
+// POST /api/sessions/:id/result — host logs the winner after game ends
+const logResult = async (req, res) => {
+    try {
+        const sessionId = parseInt(req.params.id);
+        if (isNaN(sessionId)) return res.status(400).json({ message: 'Invalid session ID' });
+        const { winnerId } = req.body;
+        if (!winnerId) return res.status(400).json({ message: 'winnerId is required' });
+        const result = await sessionService.logResult(sessionId, req.user.profileId, winnerId);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error('Log result error:', error);
+        res.status(500).json({ message: 'Internal server error' });
+    }
+};
+
+// POST /api/sessions/:id/confirm — player confirms or disputes the logged result
+const confirmResult = async (req, res) => {
+    try {
+        const sessionId = parseInt(req.params.id);
+        if (isNaN(sessionId)) return res.status(400).json({ message: 'Invalid session ID' });
+        const { approved } = req.body;
+        if (typeof approved !== 'boolean') return res.status(400).json({ message: 'approved (boolean) is required' });
+        const result = await sessionService.confirmResult(sessionId, req.user.profileId, approved);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error('Confirm result error:', error);
+        res.status(500).json({ message: 'Internal server error' });
+    }
+};
+
 // PATCH /api/sessions/:id/transfer-host — host hands off host role to another participant
 const transferHost = async (req, res) => {
     try {
@@ -173,4 +203,6 @@ export {
     leaveSession,
     kickParticipant,
     transferHost,
+    logResult,
+    confirmResult,
 };

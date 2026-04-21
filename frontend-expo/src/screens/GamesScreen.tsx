@@ -72,6 +72,41 @@ export default function GamesScreen() {
 
   // ── Host actions ────────────────────────────────────────────────────────────
 
+  const handleEndGame = () => {
+    Alert.alert(
+      'End Game',
+      'Are you sure you want to end the game? You will then pick the winner.',
+      [
+        {text: 'Not yet', style: 'cancel'},
+        {
+          text: 'End Game',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const res = await fetch(
+                `${apiUrl}/api/sessions/${activeSession!.session.id}/status`,
+                {
+                  method: 'PATCH',
+                  headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`},
+                  body: JSON.stringify({status: 'CLOSED'}),
+                },
+              );
+              const {json, text} = await parseApiResponse(res);
+              if (!res.ok) {
+                Alert.alert('Error', json?.message || `Could not end game: ${text.slice(0, 200)}`);
+                return;
+              }
+              refresh();
+              router.push('/game-detail');
+            } catch (e: any) {
+              Alert.alert('Error', e.message);
+            }
+          },
+        },
+      ],
+    );
+  };
+
   const handleStartGame = () => {
     Alert.alert('Start Game', 'This will lock the session and begin the game. Ready?', [
       {text: 'Not yet', style: 'cancel'},
@@ -238,6 +273,7 @@ export default function GamesScreen() {
               onEdit={activeSession.role === 'host' ? handleOpenEdit : undefined}
               onCancel={activeSession.role === 'host' ? handleCancel : undefined}
               onStartGame={activeSession.role === 'host' ? handleStartGame : undefined}
+              onEndGame={activeSession.role === 'host' ? handleEndGame : undefined}
             />
           </ScrollView>
         </>

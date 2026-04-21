@@ -5,6 +5,21 @@ import {useSocket} from './SocketContext';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
+export type GameResult = {
+  id: number;
+  winnerId: number;
+  winnerName: string;
+  confirmedByAll: boolean;
+  confirmed: number;
+  total: number;
+};
+
+export type MyRecord = {
+  result: 'WIN' | 'LOSS' | 'DRAW' | 'DNF';
+  confirmed: boolean;
+  disputed: boolean;
+};
+
 export type ActiveSessionData = {
   role: 'host' | 'player';
   session: {
@@ -14,7 +29,7 @@ export type ActiveSessionData = {
     location: string;
     latitude: number | null;
     longitude: number | null;
-    status: 'OPEN' | 'INPROGRESS';
+    status: 'OPEN' | 'INPROGRESS' | 'CLOSED';
     spotsAvailable: number;
     spotsFilled: number;
     startTime: string;
@@ -22,6 +37,8 @@ export type ActiveSessionData = {
     visibility: 'PUBLIC' | 'FRIENDS_ONLY' | 'INVITE_ONLY';
     host: {id: number; userName: string};
     participants: {id: number; profile: {id: number; userName: string}}[];
+    gameResult: GameResult | null;
+    myRecord: MyRecord | null;
   };
 } | null;
 
@@ -96,11 +113,18 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
     };
     const onSessionStarted = () => refresh();
 
-    const onHostChanged = ({newHostId, newHostName}: {newHostId: number; newHostName: string}) => {
+    const onHostChanged = ({newHostId}: {newHostId: number}) => {
       refresh();
       if (profile?.id === newHostId) {
-        Alert.alert('You are now the host', `You have been made the host of this game.`);
+        Alert.alert('You are now the host', 'You have been made the host of this game.');
       }
+    };
+    const onSessionClosed = () => refresh();
+    const onWinnerLogged = () => refresh();
+    const onResultUpdate = () => refresh();
+    const onResultFinalized = ({winnerName}: {winnerName: string}) => {
+      refresh();
+      Alert.alert('Game Over', `${winnerName} won! Results have been finalized and stats updated.`);
     };
 
     const onAllPlayersLeft = ({sessionId: sid}: {sessionId: number}) => {
@@ -148,6 +172,10 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
     socket.on('session-started', onSessionStarted);
     socket.on('session-all-players-left', onAllPlayersLeft);
     socket.on('session-host-changed', onHostChanged);
+    socket.on('session-closed', onSessionClosed);
+    socket.on('session-winner-logged', onWinnerLogged);
+    socket.on('session-result-update', onResultUpdate);
+    socket.on('session-result-finalized', onResultFinalized);
 
     return () => {
       socket.emit('leave-session-room', sessionId);
@@ -159,6 +187,10 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
       socket.off('session-started', onSessionStarted);
       socket.off('session-all-players-left', onAllPlayersLeft);
       socket.off('session-host-changed', onHostChanged);
+      socket.off('session-closed', onSessionClosed);
+      socket.off('session-winner-logged', onWinnerLogged);
+      socket.off('session-result-update', onResultUpdate);
+      socket.off('session-result-finalized', onResultFinalized);
     };
   }, [socket, activeSession?.session.id]);
 
