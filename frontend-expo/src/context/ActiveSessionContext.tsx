@@ -96,12 +96,58 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
     };
     const onSessionStarted = () => refresh();
 
+    const onHostChanged = ({newHostId, newHostName}: {newHostId: number; newHostName: string}) => {
+      refresh();
+      if (profile?.id === newHostId) {
+        Alert.alert('You are now the host', `You have been made the host of this game.`);
+      }
+    };
+
+    const onAllPlayersLeft = ({sessionId: sid}: {sessionId: number}) => {
+      Alert.alert(
+        'Everyone Left',
+        'All players have left the game. What would you like to do?',
+        [
+          {
+            text: 'Reopen Game',
+            onPress: async () => {
+              try {
+                await fetch(`${apiUrl}/api/sessions/${sid}/status`, {
+                  method: 'PATCH',
+                  headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`},
+                  body: JSON.stringify({status: 'OPEN'}),
+                });
+              } catch {}
+              refresh();
+            },
+          },
+          {
+            text: 'Cancel Game',
+            style: 'destructive',
+            onPress: async () => {
+              try {
+                await fetch(`${apiUrl}/api/sessions/${sid}/status`, {
+                  method: 'PATCH',
+                  headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`},
+                  body: JSON.stringify({status: 'CANCELLED'}),
+                });
+              } catch {}
+              refresh();
+            },
+          },
+        ],
+        {cancelable: false},
+      );
+    };
+
     socket.on('participant-joined', onParticipantJoined);
     socket.on('participant-left', onParticipantLeft);
     socket.on('participant-kicked', onParticipantKicked);
     socket.on('you-were-kicked', onYouWereKicked);
     socket.on('session-cancelled', onSessionCancelled);
     socket.on('session-started', onSessionStarted);
+    socket.on('session-all-players-left', onAllPlayersLeft);
+    socket.on('session-host-changed', onHostChanged);
 
     return () => {
       socket.emit('leave-session-room', sessionId);
@@ -111,6 +157,8 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
       socket.off('you-were-kicked', onYouWereKicked);
       socket.off('session-cancelled', onSessionCancelled);
       socket.off('session-started', onSessionStarted);
+      socket.off('session-all-players-left', onAllPlayersLeft);
+      socket.off('session-host-changed', onHostChanged);
     };
   }, [socket, activeSession?.session.id]);
 

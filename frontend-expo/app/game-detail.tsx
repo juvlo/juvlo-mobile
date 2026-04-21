@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useEffect} from 'react';
 import {
   View,
   Text,
@@ -63,10 +63,14 @@ export default function GameDetailScreen() {
   const {token} = useAuth();
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
-  if (!activeSession) {
-    router.back();
-    return null;
-  }
+  useEffect(() => {
+    if (!activeSession) {
+      const t = setTimeout(() => router.back(), 0);
+      return () => clearTimeout(t);
+    }
+  }, [activeSession]);
+
+  if (!activeSession) return null;
 
   const {role, session} = activeSession;
   const isInProgress = session.status === 'INPROGRESS';
@@ -94,6 +98,37 @@ export default function GameDetailScreen() {
                 Alert.alert('Error', msg);
               }
               // refresh is handled by the participant-kicked socket event
+            } catch (e: any) {
+              Alert.alert('Error', e.message);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleTransferHost = (newHostProfileId: number, userName: string) => {
+    Alert.alert(
+      'Make Host',
+      `Make ${userName} the new host? You will become a regular player.`,
+      [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Make Host',
+          onPress: async () => {
+            try {
+              const res = await fetch(
+                `${apiUrl}/api/sessions/${session.id}/transfer-host`,
+                {
+                  method: 'PATCH',
+                  headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`},
+                  body: JSON.stringify({newHostProfileId}),
+                },
+              );
+              const {json, text} = await parseApiResponse(res);
+              if (!res.ok) {
+                Alert.alert('Error', json?.message || `Could not transfer host: ${text.slice(0, 200)}`);
+              }
             } catch (e: any) {
               Alert.alert('Error', e.message);
             }
@@ -248,11 +283,18 @@ export default function GameDetailScreen() {
                     <View style={styles.hostTag}><Text style={styles.hostTagText}>host</Text></View>
                   )}
                   {role === 'host' && !isHost && (
-                    <Pressable
-                      style={styles.kickBtn}
-                      onPress={() => handleKick(p.id, p.profile.userName)}>
-                      <Ionicons name="remove-circle-outline" size={18} color={colors.red} />
-                    </Pressable>
+                    <View style={styles.participantActions}>
+                      <Pressable
+                        style={styles.makeHostBtn}
+                        onPress={() => handleTransferHost(p.profile.id, p.profile.userName)}>
+                        <Ionicons name="swap-horizontal-outline" size={16} color={colors.amber} />
+                      </Pressable>
+                      <Pressable
+                        style={styles.kickBtn}
+                        onPress={() => handleKick(p.id, p.profile.userName)}>
+                        <Ionicons name="remove-circle-outline" size={18} color={colors.red} />
+                      </Pressable>
+                    </View>
                   )}
                 </View>
               );
@@ -488,6 +530,14 @@ const styles = StyleSheet.create({
     color: colors.muted,
     textAlign: 'center',
     paddingVertical: spacing.md,
+  },
+  participantActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  makeHostBtn: {
+    padding: spacing.xs,
   },
   kickBtn: {
     padding: spacing.xs,

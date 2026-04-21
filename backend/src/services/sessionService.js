@@ -238,7 +238,7 @@ const updateSessionStatus = async (sessionId, profileId, newStatus) => {
 
     const validTransitions = {
         OPEN: ['INPROGRESS', 'CANCELLED'],
-        INPROGRESS: ['CLOSED', 'CANCELLED'],
+        INPROGRESS: ['CLOSED', 'CANCELLED', 'OPEN'],
     };
 
     const allowed = validTransitions[session.status];
@@ -256,6 +256,15 @@ const updateSessionStatus = async (sessionId, profileId, newStatus) => {
             return { status: 400, data: { message: "At least 2 players must be joined to start the game" } };
         }
         updateData.startTime = new Date();
+    }
+
+    if (newStatus === 'OPEN') {
+        const joinedCount = await prisma.sessionParticipant.count({
+            where: { gameSessionId: sessionId, status: 'JOINED' },
+        });
+        if (joinedCount > 1) {
+            return { status: 400, data: { message: "Cannot reopen a session that still has active players" } };
+        }
     }
 
     if (newStatus === 'CLOSED' && !session.endTime) {
@@ -488,17 +497,76 @@ const leaveSession = async (sessionId, profileId) => {
         }),
     ]);
 
-    getIo()?.to(`session:${sessionId}`).emit('participant-left', {
+    const io = getIo();
+    io?.to(`session:${sessionId}`).emit('participant-left', {
         sessionId,
         leftProfileId: profileId,
+        timestamp: new Date().toISOString(),
     });
+
+    if (participant.gameSession.status === 'INPROGRESS') {
+        const remainingCount = await prisma.sessionParticipant.count({
+            where: { gameSessionId: sessionId, status: 'JOINED' },
+        });
+        if (remainingCount === 1) {
+            io?.to(`user:${participant.gameSession.hostId}`).emit('session-all-players-left', {
+                sessionId,
+                timestamp: new Date().toISOString(),
+            });
+        }
+    }
 
     return { status: 200, data: { message: "You have left the session" } };
 };
 
-const cancleSession = (id) => {
+const transferHost = async (sessionId, hostProfileId, newHostProfileId) => {
+    if (newHostProfileId === hostProfileId) {
+        return { status: 400, data: { message: "You are already the host" } };
+    }
 
-}
+    const session = await prisma.gameSession.findUnique({
+        where: { id: sessionId },
+    });
+
+    if (!session) return { status: 404, data: { message: "Session not found" } };
+    if (session.hostId !== hostProfileId) {
+        return { status: 403, data: { message: "Only the host can transfer host permissions" } };
+    }
+    if (session.status !== 'OPEN' && session.status !== 'INPROGRESS') {
+        return { status: 400, data: { message: "Cannot transfer host in this session state" } };
+    }
+
+    const targetParticipant = await prisma.sessionParticipant.findUnique({
+        where: { gameSessionId_profileId: { gameSessionId: sessionId, profileId: newHostProfileId } },
+        include: { profile: { select: { id: true, userName: true } } },
+    });
+
+    if (!targetParticipant || targetParticipant.status !== 'JOINED') {
+        return { status: 400, data: { message: "Target player is not an active participant" } };
+    }
+
+    const updated = await prisma.gameSession.update({
+        where: { id: sessionId },
+        data: { hostId: newHostProfileId },
+        include: {
+            host: { select: { id: true, userName: true } },
+            participants: {
+                where: { status: 'JOINED' },
+                include: { profile: { select: { id: true, userName: true } } },
+            },
+        },
+    });
+
+    getIo()?.to(`session:${sessionId}`).emit('session-host-changed', {
+        sessionId,
+        newHostId: newHostProfileId,
+        newHostName: targetParticipant.profile.userName,
+        previousHostId: hostProfileId,
+        timestamp: new Date().toISOString(),
+    });
+
+    return { status: 200, data: { message: "Host transferred", session: updated } };
+};
 
 export {
     getActiveSession,
@@ -510,4 +578,5 @@ export {
     joinSession,
     leaveSession,
     kickParticipant,
+    transferHost,
 };

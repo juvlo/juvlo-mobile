@@ -118,7 +118,7 @@ export default function ActiveSessionCard({
                   <Text style={styles.editBtnText}>Edit</Text>
                 </Pressable>
               )}
-              {onCancel && (
+{onCancel && (
                 <Pressable style={styles.cancelSessionBtn} onPress={onCancel}>
                   <Ionicons name="close-circle-outline" size={14} color={colors.red} />
                   <Text style={styles.cancelSessionBtnText}>Cancel Game</Text>

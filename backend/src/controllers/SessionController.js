@@ -1,6 +1,7 @@
 import * as sessionService from '../services/sessionService.js';
 
 
+
 // POST /api/sessions — host creates a new game session
 const createSession = async (req, res) => {
     try {
@@ -142,11 +143,24 @@ const kickParticipant = async (req, res) => {
     }
 };
 
-// TODO: implement cancel — host cancels an active session
-const cancelSession = (req, res) => {
-    const profileId = req.user.profileId;
-    const sessionId = req.params.id;
-}
+// PATCH /api/sessions/:id/transfer-host — host hands off host role to another participant
+const transferHost = async (req, res) => {
+    try {
+        const sessionId = parseInt(req.params.id);
+        if (isNaN(sessionId)) {
+            return res.status(400).json({ message: "Invalid session ID" });
+        }
+        const { newHostProfileId } = req.body;
+        if (!newHostProfileId) {
+            return res.status(400).json({ message: "newHostProfileId is required" });
+        }
+        const result = await sessionService.transferHost(sessionId, req.user.profileId, newHostProfileId);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error("Transfer host error:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+};
 
 export {
     createSession,
@@ -158,5 +172,5 @@ export {
     joinSession,
     leaveSession,
     kickParticipant,
-    cancelSession,
+    transferHost,
 };
