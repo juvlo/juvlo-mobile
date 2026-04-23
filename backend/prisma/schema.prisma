@@ -152,6 +152,7 @@ model GameResult {
   winner         Profile     @relation("GameResultWinner", fields: [winnerId], references: [id])
   comment        String?
   confirmedByAll Boolean     @default(false)
+  autoConfirmAt  DateTime?
   loggedAt       DateTime    @default(now())
   createdAt      DateTime    @default(now())
 }

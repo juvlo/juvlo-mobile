@@ -97,7 +97,7 @@ export default function GamesScreen() {
                 return;
               }
               refresh();
-              router.push('/game-detail');
+              router.push('/log-result');
             } catch (e: any) {
               Alert.alert('Error', e.message);
             }
@@ -105,6 +105,18 @@ export default function GamesScreen() {
         },
       ],
     );
+  };
+
+  const handleCardPress = () => {
+    const s = activeSession;
+    if (!s) return;
+    if (s.session.status === 'CLOSED' && s.role === 'host') {
+      router.push(s.session.gameResult ? '/result-status' : '/log-result');
+    } else if (s.session.status === 'CLOSED' && s.role === 'player') {
+      router.push(s.session.gameResult ? '/confirm-result' : '/game-detail');
+    } else {
+      router.push('/game-detail');
+    }
   };
 
   const handleStartGame = () => {
@@ -269,7 +281,7 @@ export default function GamesScreen() {
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
             <ActiveSessionCard
               activeSession={activeSession}
-              onPress={() => router.push('/game-detail')}
+              onPress={handleCardPress}
               onEdit={activeSession.role === 'host' ? handleOpenEdit : undefined}
               onCancel={activeSession.role === 'host' ? handleCancel : undefined}
               onStartGame={activeSession.role === 'host' ? handleStartGame : undefined}

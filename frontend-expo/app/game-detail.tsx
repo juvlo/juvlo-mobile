@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect} from 'react';
 import {
   View,
   Text,
@@ -60,10 +60,8 @@ async function parseApiResponse(res: Response) {
 
 export default function GameDetailScreen() {
   const {activeSession, refresh} = useActiveSession();
-  const {token, profile} = useAuth();
+  const {token} = useAuth();
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
-  const [selectedWinnerId, setSelectedWinnerId] = useState<number | null>(null);
-  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (!activeSession) {
@@ -76,7 +74,6 @@ export default function GameDetailScreen() {
 
   const {role, session} = activeSession;
   const isInProgress = session.status === 'INPROGRESS';
-  const isClosed = session.status === 'CLOSED';
   const emoji = getEmoji(session.type);
 
   const handleKick = (participantId: number, userName: string) => {
@@ -141,61 +138,6 @@ export default function GameDetailScreen() {
     );
   };
 
-  const handleLogResult = async () => {
-    if (!selectedWinnerId) return;
-    setSubmitting(true);
-    try {
-      const res = await fetch(`${apiUrl}/api/sessions/${session.id}/result`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`},
-        body: JSON.stringify({winnerId: selectedWinnerId}),
-      });
-      const {json, text} = await parseApiResponse(res);
-      if (!res.ok) {
-        Alert.alert('Error', json?.message || text.slice(0, 200));
-        return;
-      }
-      setSelectedWinnerId(null);
-      refresh();
-    } catch (e: any) {
-      Alert.alert('Error', e.message);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleConfirm = async (approved: boolean) => {
-    Alert.alert(
-      approved ? 'Confirm Result' : 'Dispute Result',
-      approved
-        ? 'You agree with the logged result?'
-        : 'Are you sure you want to dispute this result?',
-      [
-        {text: 'Cancel', style: 'cancel'},
-        {
-          text: approved ? 'Confirm' : 'Dispute',
-          style: approved ? 'default' : 'destructive',
-          onPress: async () => {
-            try {
-              const res = await fetch(`${apiUrl}/api/sessions/${session.id}/confirm`, {
-                method: 'POST',
-                headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`},
-                body: JSON.stringify({approved}),
-              });
-              const {json, text} = await parseApiResponse(res);
-              if (!res.ok) {
-                Alert.alert('Error', json?.message || text.slice(0, 200));
-              }
-              refresh();
-            } catch (e: any) {
-              Alert.alert('Error', e.message);
-            }
-          },
-        },
-      ],
-    );
-  };
-
   const handleLeave = () => {
     Alert.alert(
       'Leave Game',
@@ -248,7 +190,7 @@ export default function GameDetailScreen() {
           </View>
           <View style={[styles.statusBadge, isInProgress ? styles.statusInProgress : styles.statusOpen]}>
             <Text style={[styles.statusText, isInProgress ? styles.statusTextInProgress : styles.statusTextOpen]}>
-              {isInProgress ? 'In Progress' : 'Open'}
+              {isInProgress ? 'In Progress' : session.status === 'CLOSED' ? 'Closed' : 'Open'}
             </Text>
           </View>
         </View>
@@ -359,105 +301,10 @@ export default function GameDetailScreen() {
             })
           )}
         </View>
-        {/* Winner picker — host, game closed, no result logged yet */}
-        {isClosed && role === 'host' && !session.gameResult && (
-          <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Pick the Winner</Text>
-            <Text style={styles.resultSub}>Select the player who won this game.</Text>
-            {session.participants.map(p => {
-              const selected = selectedWinnerId === p.profile.id;
-              return (
-                <Pressable
-                  key={p.profile.id}
-                  style={[styles.winnerRow, selected && styles.winnerRowSelected]}
-                  onPress={() => setSelectedWinnerId(p.profile.id)}>
-                  <View style={[styles.avatarCircle, selected && styles.avatarCircleSelected]}>
-                    <Text style={[styles.avatarText, selected && styles.avatarTextSelected]}>
-                      {p.profile.userName[0].toUpperCase()}
-                    </Text>
-                  </View>
-                  <Text style={[styles.participantName, selected && styles.winnerNameSelected]}>
-                    {p.profile.userName}
-                  </Text>
-                  {selected && <Ionicons name="trophy" size={18} color={colors.amber} />}
-                </Pressable>
-              );
-            })}
-            <Pressable
-              style={[styles.submitResultBtn, (!selectedWinnerId || submitting) && styles.submitResultBtnDisabled]}
-              onPress={handleLogResult}
-              disabled={!selectedWinnerId || submitting}>
-              <Text style={styles.submitResultBtnText}>
-                {submitting ? 'Submitting…' : 'Submit Result'}
-              </Text>
-            </Pressable>
-          </View>
-        )}
-
-        {/* Waiting for host to log — player, game closed, no result yet */}
-        {isClosed && role === 'player' && !session.gameResult && (
-          <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Game Over</Text>
-            <View style={styles.waitingRow}>
-              <Ionicons name="hourglass-outline" size={20} color={colors.muted} />
-              <Text style={styles.resultSub}>Waiting for the host to log the winner…</Text>
-            </View>
-          </View>
-        )}
-
-        {/* Confirm / dispute — result logged, player hasn't responded */}
-        {isClosed && session.gameResult && !session.myRecord?.confirmed && !session.myRecord?.disputed && (
-          <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Confirm Result</Text>
-            <View style={styles.winnerAnnouncement}>
-              <Ionicons name="trophy" size={28} color={colors.amber} />
-              <Text style={styles.winnerAnnouncementText}>{session.gameResult.winnerName} won!</Text>
-            </View>
-            {session.myRecord && (
-              <View style={[styles.myResultBadge, session.myRecord.result === 'WIN' ? styles.myResultWin : styles.myResultLoss]}>
-                <Text style={styles.myResultText}>
-                  Your result: {session.myRecord.result}
-                </Text>
-              </View>
-            )}
-            <Text style={styles.confirmCount}>
-              {session.gameResult.confirmed} of {session.gameResult.total} players confirmed
-            </Text>
-            <View style={styles.confirmRow}>
-              <Pressable style={styles.confirmBtn} onPress={() => handleConfirm(true)}>
-                <Ionicons name="checkmark-circle-outline" size={18} color={colors.white} />
-                <Text style={styles.confirmBtnText}>Confirm</Text>
-              </Pressable>
-              <Pressable style={styles.disputeBtn} onPress={() => handleConfirm(false)}>
-                <Ionicons name="close-circle-outline" size={18} color={colors.red} />
-                <Text style={styles.disputeBtnText}>Dispute</Text>
-              </Pressable>
-            </View>
-          </View>
-        )}
-
-        {/* Already responded */}
-        {isClosed && session.gameResult && (session.myRecord?.confirmed || session.myRecord?.disputed) && (
-          <View style={styles.section}>
-            <Text style={styles.sectionLabel}>Result</Text>
-            <View style={styles.winnerAnnouncement}>
-              <Ionicons name="trophy" size={28} color={colors.amber} />
-              <Text style={styles.winnerAnnouncementText}>{session.gameResult.winnerName} won!</Text>
-            </View>
-            <Text style={styles.confirmCount}>
-              {session.gameResult.confirmed} of {session.gameResult.total} players confirmed
-            </Text>
-            <View style={[styles.respondedBadge, session.myRecord?.disputed && styles.respondedDisputed]}>
-              <Text style={styles.respondedBadgeText}>
-                {session.myRecord?.disputed ? 'You disputed this result' : 'You confirmed this result'}
-              </Text>
-            </View>
-          </View>
-        )}
       </ScrollView>
 
       {/* Bottom action — players only, not in a closed session */}
-      {role === 'player' && !isClosed && (
+      {role === 'player' && session.status !== 'CLOSED' && (
         <View style={styles.bottomBar}>
           <Pressable style={styles.leaveBtn} onPress={handleLeave}>
             <Ionicons name="exit-outline" size={18} color={colors.white} />

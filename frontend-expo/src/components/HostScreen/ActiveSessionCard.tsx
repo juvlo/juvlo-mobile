@@ -4,6 +4,7 @@ import {Ionicons} from '@expo/vector-icons';
 import {colors} from '../../theme';
 import {styles} from '../../screens/styles/HostScreenStyles';
 import {ActiveSessionData} from '../../context/ActiveSessionContext';
+import {useConfirmTimer, formatCountdown} from '../../hooks/useConfirmTimer';
 
 const GAME_EMOJI: Record<string, string> = {
   catan: '🏝️', poker: '🃏', chess: '♟️', mtg: '⚡',
@@ -46,6 +47,16 @@ export default function ActiveSessionCard({
   const isOpen = session.status === 'OPEN';
   const isInProgress = session.status === 'INPROGRESS';
   const isClosed = session.status === 'CLOSED';
+
+  const showPlayerTimer =
+    role === 'player' &&
+    isClosed &&
+    !!session.gameResult?.autoConfirmAt &&
+    !session.myRecord?.confirmed &&
+    !session.myRecord?.disputed;
+
+  const secondsLeft = useConfirmTimer(showPlayerTimer ? session.gameResult!.autoConfirmAt : null);
+  const isUrgent = secondsLeft <= 60 && secondsLeft > 0;
 
   return (
     <View style={styles.activeSection}>
@@ -152,12 +163,24 @@ export default function ActiveSessionCard({
           </>
         )}
 
-        {/* Tap hint for players */}
+        {/* Player sections */}
         {role === 'player' && (
-          <View style={styles.actionsRow}>
-            <Ionicons name="chevron-forward-outline" size={14} color={colors.muted} />
-            <Text style={[styles.detailText, {color: colors.muted}]}>Tap to view details</Text>
-          </View>
+          <>
+            {showPlayerTimer && (
+              <View style={[styles.actionsRow, isUrgent && {backgroundColor: '#fef2f2', borderRadius: 8, padding: 6}]}>
+                <Ionicons name="timer-outline" size={14} color={isUrgent ? colors.red : colors.muted} />
+                <Text style={[styles.detailText, {color: isUrgent ? colors.red : colors.muted, fontWeight: isUrgent ? '600' : '400'}]}>
+                  {secondsLeft > 0
+                    ? `Auto-confirmed in ${formatCountdown(secondsLeft)}`
+                    : 'Vote auto-confirmed'}
+                </Text>
+              </View>
+            )}
+            <View style={styles.actionsRow}>
+              <Ionicons name="chevron-forward-outline" size={14} color={colors.muted} />
+              <Text style={[styles.detailText, {color: colors.muted}]}>Tap to view details</Text>
+            </View>
+          </>
         )}
       </Pressable>
     </View>

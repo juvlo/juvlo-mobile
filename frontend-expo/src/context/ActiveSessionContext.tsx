@@ -1,5 +1,6 @@
-import React, {createContext, useContext, useState, useCallback, useEffect} from 'react';
+import React, {createContext, useContext, useState, useCallback, useEffect, useRef} from 'react';
 import {Alert} from 'react-native';
+import {router} from 'expo-router';
 import {useAuth} from './AuthContext';
 import {useSocket} from './SocketContext';
 
@@ -12,9 +13,17 @@ export type GameResult = {
   confirmedByAll: boolean;
   confirmed: number;
   total: number;
+  autoConfirmAt: string | null;
 };
 
 export type MyRecord = {
+  result: 'WIN' | 'LOSS' | 'DRAW' | 'DNF';
+  confirmed: boolean;
+  disputed: boolean;
+};
+
+export type ParticipantRecord = {
+  profileId: number;
   result: 'WIN' | 'LOSS' | 'DRAW' | 'DNF';
   confirmed: boolean;
   disputed: boolean;
@@ -39,6 +48,7 @@ export type ActiveSessionData = {
     participants: {id: number; profile: {id: number; userName: string}}[];
     gameResult: GameResult | null;
     myRecord: MyRecord | null;
+    participantRecords: ParticipantRecord[];
   };
 } | null;
 
@@ -60,6 +70,9 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
 
   const [activeSession, setActiveSession] = useState<ActiveSessionData>(null);
   const [loading, setLoading] = useState(true);
+  // Keep a ref so socket handlers always see the latest session without needing
+  // to be re-registered every time activeSession changes.
+  const activeSessionRef = useRef<ActiveSessionData>(null);
 
   const refresh = useCallback(async () => {
     if (!token) {
@@ -84,6 +97,10 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
       setLoading(false);
     }
   }, [token, apiUrl]);
+
+  useEffect(() => {
+    activeSessionRef.current = activeSession;
+  }, [activeSession]);
 
   // Fetch on mount and whenever the token changes (e.g. after login)
   useEffect(() => {
@@ -119,12 +136,35 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
         Alert.alert('You are now the host', 'You have been made the host of this game.');
       }
     };
-    const onSessionClosed = () => refresh();
-    const onWinnerLogged = () => refresh();
-    const onResultUpdate = () => refresh();
-    const onResultFinalized = ({winnerName}: {winnerName: string}) => {
+
+    // When the host ends the game, the host navigates directly from their button handler.
+    // Players get an alert so they know the host is about to declare a winner.
+    const onSessionClosed = () => {
+      const current = activeSessionRef.current;
       refresh();
-      Alert.alert('Game Over', `${winnerName} won! Results have been finalized and stats updated.`);
+      if (current?.role === 'player') {
+        Alert.alert('Game Ended', 'The host has ended the game. The winner is being declared…');
+      }
+    };
+
+    // Once the host logs a winner, both sides go to their respective screens.
+    const onWinnerLogged = () => {
+      const current = activeSessionRef.current;
+      refresh();
+      if (current?.role === 'host') {
+        router.push('/result-status');
+      } else if (current?.role === 'player') {
+        router.push('/confirm-result');
+      }
+    };
+
+    const onResultUpdate = () => refresh();
+
+    // When the result is finalized, everyone goes to the win/loss screen.
+    const onResultFinalized = ({winnerId}: {winnerId: number; winnerName: string; statsUpdated: boolean}) => {
+      const result = profile?.id === winnerId ? 'WIN' : 'LOSS';
+      router.replace(`/game-over?result=${result}`);
+      refresh();
     };
 
     const onAllPlayersLeft = ({sessionId: sid}: {sessionId: number}) => {

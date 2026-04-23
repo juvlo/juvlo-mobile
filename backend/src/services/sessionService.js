@@ -23,6 +23,13 @@ const buildSessionResponse = (role, session, profileId) => {
     const confirmedCount = playerRecords?.filter(r => r.confirmed && !r.disputed).length ?? 0;
     const totalCount = playerRecords?.length ?? 0;
 
+    const participantRecords = playerRecords?.map(r => ({
+        profileId: r.profileId,
+        result: r.result,
+        confirmed: r.confirmed,
+        disputed: r.disputed,
+    })) ?? [];
+
     return {
         role,
         session: {
@@ -34,12 +41,14 @@ const buildSessionResponse = (role, session, profileId) => {
                 confirmedByAll: gameResult.confirmedByAll,
                 confirmed: confirmedCount,
                 total: totalCount,
+                autoConfirmAt: gameResult.autoConfirmAt?.toISOString() ?? null,
             } : null,
             myRecord: myRecord ? {
                 result: myRecord.result,
                 confirmed: myRecord.confirmed,
                 disputed: myRecord.disputed,
             } : null,
+            participantRecords,
         },
     };
 };
@@ -657,9 +666,11 @@ const logResult = async (sessionId, hostProfileId, winnerId) => {
     const isParticipant = session.participants.some(p => p.profileId === winnerId);
     if (!isParticipant) return { status: 400, data: { message: 'Winner must be a participant in this session' } };
 
+    const autoConfirmAt = new Date(Date.now() + 5 * 60 * 1000);
+
     const [gameResult] = await prisma.$transaction([
         prisma.gameResult.create({
-            data: { gameSessionId: sessionId, winnerId, confirmedByAll: false },
+            data: { gameSessionId: sessionId, winnerId, confirmedByAll: false, autoConfirmAt },
             include: { winner: { select: { id: true, userName: true } } },
         }),
         ...session.participants.map(p =>
@@ -668,7 +679,7 @@ const logResult = async (sessionId, hostProfileId, winnerId) => {
                     gameSessionId: sessionId,
                     profileId: p.profileId,
                     result: p.profileId === winnerId ? 'WIN' : 'LOSS',
-                    confirmed: false,
+                    confirmed: p.profileId === hostProfileId,
                     disputed: false,
                 },
             })
@@ -679,13 +690,77 @@ const logResult = async (sessionId, hostProfileId, winnerId) => {
         sessionId,
         winnerId,
         winnerName: gameResult.winner.userName,
+        autoConfirmAt: autoConfirmAt.toISOString(),
         timestamp: new Date().toISOString(),
     });
+
+    // Auto-confirm any players who haven't voted at the deadline
+    const msUntilDeadline = autoConfirmAt.getTime() - Date.now();
+    setTimeout(() => autoConfirmPending(sessionId), msUntilDeadline);
 
     return { status: 201, data: { message: 'Result logged', gameResult } };
 };
 
+const autoConfirmPending = async (sessionId) => {
+    const existing = await prisma.gameResult.findUnique({
+        where: { gameSessionId: sessionId },
+        select: { confirmedByAll: true },
+    });
+    if (!existing || existing.confirmedByAll) return;
+
+    const unresponded = await prisma.playerGameRecord.findMany({
+        where: { gameSessionId: sessionId, confirmed: false, disputed: false },
+    });
+    if (unresponded.length === 0) return;
+
+    await prisma.playerGameRecord.updateMany({
+        where: { gameSessionId: sessionId, confirmed: false, disputed: false },
+        data: { confirmed: true },
+    });
+
+    const allRecords = await prisma.playerGameRecord.findMany({ where: { gameSessionId: sessionId } });
+    const total = allRecords.length;
+    const confirmedCount = allRecords.filter(r => r.confirmed && !r.disputed).length;
+    const disputedCount = allRecords.filter(r => r.disputed).length;
+    const io = getIo();
+    const timestamp = new Date().toISOString();
+
+    io?.to(`session:${sessionId}`).emit('session-result-update', {
+        sessionId,
+        confirmed: confirmedCount,
+        disputed: disputedCount,
+        total,
+        timestamp,
+    });
+
+    if (confirmedCount > total / 2) {
+        await prisma.gameResult.update({
+            where: { gameSessionId: sessionId },
+            data: { confirmedByAll: true },
+        });
+
+        const finalResult = await prisma.gameResult.findUnique({
+            where: { gameSessionId: sessionId },
+            include: { winner: { select: { id: true, userName: true } } },
+        });
+
+        await Promise.all(allRecords.map(r => recalculateStats(r.profileId)));
+
+        io?.to(`session:${sessionId}`).emit('session-result-finalized', {
+            sessionId,
+            winnerId: finalResult.winnerId,
+            winnerName: finalResult.winner.userName,
+            statsUpdated: true,
+            timestamp,
+        });
+    }
+};
+
 const confirmResult = async (sessionId, profileId, approved) => {
+    const session = await prisma.gameSession.findUnique({ where: { id: sessionId }, select: { hostId: true } });
+    if (!session) return { status: 404, data: { message: 'Session not found' } };
+    if (session.hostId === profileId) return { status: 403, data: { message: 'The host cannot confirm their own result' } };
+
     const record = await prisma.playerGameRecord.findUnique({
         where: { gameSessionId_profileId: { gameSessionId: sessionId, profileId } },
     });

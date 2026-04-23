@@ -17,6 +17,7 @@ import {useLocation} from '../context/LocationContext';
 import {useActiveSession} from '../context/ActiveSessionContext';
 import FilterSheet, {DEFAULT_FILTERS, Filters, hasActiveFilters} from '../components/HomeScreen/FilterSheet';
 import GameDetailSheet, {SessionDetail} from '../components/HomeScreen/GameDetailSheet';
+import HomeActiveCard from '../components/HomeScreen/HomeActiveCard';
 
 type Session = {
   id: number;
@@ -75,10 +76,23 @@ function buildQuery(search: string, filters: Filters, city: string | null): stri
 export default function HomeScreen() {
   const {profile, token} = useAuth();
   const {city} = useLocation();
-  // Used to block the Reserve button when the user is already in a game
   const {activeSession: myActiveSession, refresh: refreshActiveSession} = useActiveSession();
   const isInGame = myActiveSession !== null;
   const router = useRouter();
+
+  const handleActiveCardPress = () => {
+    const s = myActiveSession;
+    if (!s) return;
+    if (s.session.status === 'CLOSED') {
+      if (s.role === 'host') {
+        router.push(s.session.gameResult ? '/result-status' : '/log-result');
+      } else {
+        router.push(s.session.gameResult ? '/confirm-result' : '/game-detail');
+      }
+    } else {
+      router.push('/game-detail');
+    }
+  };
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
   const userName = profile?.userName;
@@ -159,6 +173,14 @@ export default function HomeScreen() {
           <Text style={styles.avatarText}>{initial}</Text>
         </Pressable>
       </View>
+
+      {/* Current game banner — pinned below header, outside scroll */}
+      {myActiveSession && (
+        <HomeActiveCard
+          activeSession={myActiveSession}
+          onPress={handleActiveCardPress}
+        />
+      )}
 
       <ScrollView showsVerticalScrollIndicator={false}>
         <Text style={styles.screenTitle}>Upcoming Games</Text>
