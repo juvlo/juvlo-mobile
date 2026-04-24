@@ -1,5 +1,5 @@
 import React, {useEffect} from 'react';
-import {ActivityIndicator, ScrollView, StyleSheet, Text, View} from 'react-native';
+import {ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {router} from 'expo-router';
 import {Ionicons} from '@expo/vector-icons';
@@ -31,6 +31,9 @@ export default function ResultStatusScreen() {
     if (activeSession.session.status !== 'CLOSED') { router.replace('/game-detail'); return; }
   }, [activeSession]);
 
+  // Called unconditionally — hook always runs, returns 0 when gameResult isn't loaded yet
+  const secondsLeft = useConfirmTimer(activeSession?.session.gameResult?.autoConfirmAt ?? null);
+
   if (!activeSession || activeSession.role !== 'host' || activeSession.session.status !== 'CLOSED') {
     return null;
   }
@@ -48,7 +51,6 @@ export default function ResultStatusScreen() {
   const {gameResult, participants} = session;
   const participantRecords = session.participantRecords ?? [];
   const hostId = session.host.id;
-  const secondsLeft = useConfirmTimer(gameResult.autoConfirmAt);
   const isUrgent = secondsLeft <= 60 && secondsLeft > 0;
   const confirmed = gameResult.confirmed;
   const disputed = participantRecords.filter(r => r.disputed).length;
@@ -60,7 +62,9 @@ export default function ResultStatusScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <View style={styles.header}>
-        <View style={styles.headerPlaceholder} />
+        <Pressable style={styles.backBtn} onPress={() => router.back()}>
+          <Ionicons name="chevron-back" size={22} color={colors.accentDark} />
+        </Pressable>
         <Text style={styles.headerTitle}>Result Status</Text>
         <View style={styles.headerPlaceholder} />
       </View>
@@ -219,6 +223,12 @@ const styles = StyleSheet.create({
     fontFamily: fonts.serif,
     fontSize: fontSizes.xl,
     color: colors.accentDark,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   headerPlaceholder: {
     width: 36,
