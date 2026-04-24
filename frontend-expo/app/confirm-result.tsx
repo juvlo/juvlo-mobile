@@ -42,7 +42,7 @@ export default function ConfirmResultScreen() {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         <View style={styles.header}>
-          <Pressable style={styles.backBtn} onPress={() => router.back()}>
+          <Pressable style={styles.backBtn} onPress={() => router.dismissAll()}>
             <Ionicons name="chevron-back" size={22} color={colors.accentDark} />
           </Pressable>
           <View style={styles.headerSpacer} />
@@ -105,7 +105,7 @@ export default function ConfirmResultScreen() {
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       {/* Header with back button */}
       <View style={styles.header}>
-        <Pressable style={styles.backBtn} onPress={() => router.back()}>
+        <Pressable style={styles.backBtn} onPress={() => router.dismissAll()}>
           <Ionicons name="chevron-back" size={22} color={colors.accentDark} />
         </Pressable>
         <Text style={styles.headerTitle}>Confirm Result</Text>

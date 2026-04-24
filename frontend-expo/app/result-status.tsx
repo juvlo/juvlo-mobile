@@ -62,7 +62,7 @@ export default function ResultStatusScreen() {
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
       <View style={styles.header}>
-        <Pressable style={styles.backBtn} onPress={() => router.back()}>
+        <Pressable style={styles.backBtn} onPress={() => router.dismissAll()}>
           <Ionicons name="chevron-back" size={22} color={colors.accentDark} />
         </Pressable>
         <Text style={styles.headerTitle}>Result Status</Text>
