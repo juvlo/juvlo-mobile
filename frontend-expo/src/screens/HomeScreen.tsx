@@ -65,6 +65,7 @@ function buildQuery(search: string, filters: Filters, city: string | null): stri
     if (filters.maxPrice) params.set('maxPrice', filters.maxPrice);
   }
   if (filters.availableOnly) params.set('availableOnly', 'true');
+  if (filters.visibility !== 'all') params.set('visibility', filters.visibility);
   if (filters.timeSort === 'latest') params.set('timeSort', 'latest');
   if (filters.timeSort === 'custom') {
     if (filters.customFrom) params.set('customFrom', filters.customFrom.toISOString());

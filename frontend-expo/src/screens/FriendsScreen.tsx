@@ -2,8 +2,6 @@ import React, {useState, useEffect, useRef, useCallback} from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Animated,
-  PanResponder,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -12,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {router, useFocusEffect} from 'expo-router';
 import {Ionicons} from '@expo/vector-icons';
 import {useAuth} from '../context/AuthContext';
 import {colors, fonts, fontSizes, spacing, radii} from '../theme';
@@ -72,8 +71,6 @@ export default function FriendsScreen() {
   const [requests, setRequests] = useState<IncomingRequest[]>([]);
   const [loadingRequests, setLoadingRequests] = useState(false);
   const [respondingIds, setRespondingIds] = useState<Set<number>>(new Set());
-  const [removingIds, setRemovingIds] = useState<Set<number>>(new Set());
-  const [blockingIds, setBlockingIds] = useState<Set<number>>(new Set());
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -127,7 +124,7 @@ export default function FriendsScreen() {
     }
   };
 
-  // ── Requests ────────────────────────────────────────────────────────────────
+  // ── Friends & Requests ──────────────────────────────────────────────────────
 
   const fetchFriends = useCallback(async () => {
     setLoadingFriends(true);
@@ -159,10 +156,12 @@ export default function FriendsScreen() {
     }
   }, [token, apiUrl]);
 
-  useEffect(() => {
-    fetchFriends();
-    fetchRequests();
-  }, [fetchFriends, fetchRequests]);
+  useFocusEffect(
+    useCallback(() => {
+      fetchFriends();
+      fetchRequests();
+    }, [fetchFriends, fetchRequests]),
+  );
 
   const handleRespond = async (friendshipId: number, accept: boolean) => {
     setRespondingIds(prev => new Set(prev).add(friendshipId));
@@ -183,40 +182,6 @@ export default function FriendsScreen() {
       Alert.alert('Error', 'Something went wrong. Please try again.');
     } finally {
       setRespondingIds(prev => { const next = new Set(prev); next.delete(friendshipId); return next; });
-    }
-  };
-
-  const handleRemove = async (friendshipId: number) => {
-    setRemovingIds(prev => new Set(prev).add(friendshipId));
-    try {
-      const res = await fetch(`${apiUrl}/api/friendship/${friendshipId}`, {
-        method: 'DELETE',
-        headers: {Authorization: `Bearer ${token}`},
-      });
-      const json = await res.json();
-      if (!res.ok) { Alert.alert('Error', json.message); return; }
-      setFriends(prev => prev.filter(f => f.friendshipId !== friendshipId));
-    } catch {
-      Alert.alert('Error', 'Something went wrong. Please try again.');
-    } finally {
-      setRemovingIds(prev => { const next = new Set(prev); next.delete(friendshipId); return next; });
-    }
-  };
-
-  const handleBlock = async (friendshipId: number) => {
-    setBlockingIds(prev => new Set(prev).add(friendshipId));
-    try {
-      const res = await fetch(`${apiUrl}/api/friendship/${friendshipId}/block`, {
-        method: 'PATCH',
-        headers: {Authorization: `Bearer ${token}`},
-      });
-      const json = await res.json();
-      if (!res.ok) { Alert.alert('Error', json.message); return; }
-      setFriends(prev => prev.filter(f => f.friendshipId !== friendshipId));
-    } catch {
-      Alert.alert('Error', 'Something went wrong. Please try again.');
-    } finally {
-      setBlockingIds(prev => { const next = new Set(prev); next.delete(friendshipId); return next; });
     }
   };
 
@@ -311,10 +276,6 @@ export default function FriendsScreen() {
                     key={friendshipId}
                     friendshipId={friendshipId}
                     friend={friend}
-                    removing={removingIds.has(friendshipId)}
-                    blocking={blockingIds.has(friendshipId)}
-                    onRemove={() => handleRemove(friendshipId)}
-                    onBlock={() => handleBlock(friendshipId)}
                   />
                 ))}
               </>
@@ -425,93 +386,30 @@ function StatusBadge({
 
 // ── Friend card ───────────────────────────────────────────────────────────────
 
-const ACTION_WIDTH = 144; // two 72-wide buttons
-
 function FriendCard({
+  friendshipId,
   friend,
-  removing,
-  blocking,
-  onRemove,
-  onBlock,
 }: {
-  friend: Friend['friend'];
   friendshipId: number;
-  removing: boolean;
-  blocking: boolean;
-  onRemove: () => void;
-  onBlock: () => void;
+  friend: Friend['friend'];
 }) {
   const winPct = Math.round(friend.winRate * 100);
-  const translateX = useRef(new Animated.Value(0)).current;
-  const open = useRef(false);
-
-  const panResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) =>
-        Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
-      onPanResponderMove: (_, g) => {
-        const next = Math.max(-ACTION_WIDTH, Math.min(0, (open.current ? -ACTION_WIDTH : 0) + g.dx));
-        translateX.setValue(next);
-      },
-      onPanResponderRelease: (_, g) => {
-        const shouldOpen = open.current ? g.dx > -ACTION_WIDTH / 2 === false : g.dx < -ACTION_WIDTH / 2;
-        open.current = shouldOpen;
-        Animated.spring(translateX, {
-          toValue: shouldOpen ? -ACTION_WIDTH : 0,
-          useNativeDriver: true,
-        }).start();
-      },
-    }),
-  ).current;
-
-  const close = () => {
-    open.current = false;
-    Animated.spring(translateX, {toValue: 0, useNativeDriver: true}).start();
-  };
 
   return (
-    <View style={styles.swipeContainer}>
-      {/* Action buttons sit behind the card */}
-      <View style={styles.swipeActions}>
-        <Pressable
-          style={[styles.swipeBtn, styles.swipeBtnBlock]}
-          onPress={() => { close(); onBlock(); }}
-          disabled={blocking}>
-          {blocking
-            ? <ActivityIndicator size="small" color={colors.white} />
-            : <Ionicons name="ban-outline" size={18} color={colors.white} />
-          }
-          <Text style={styles.swipeBtnText}>Block</Text>
-        </Pressable>
-        <Pressable
-          style={[styles.swipeBtn, styles.swipeBtnRemove]}
-          onPress={() => { close(); onRemove(); }}
-          disabled={removing}>
-          {removing
-            ? <ActivityIndicator size="small" color={colors.white} />
-            : <Ionicons name="person-remove-outline" size={18} color={colors.white} />
-          }
-          <Text style={styles.swipeBtnText}>Remove</Text>
-        </Pressable>
+    <Pressable
+      style={({pressed}) => [styles.card, pressed && styles.cardPressed]}
+      onPress={() =>
+        router.push(`/friend-profile?profileId=${friend.id}&friendshipId=${friendshipId}`)
+      }>
+      <View style={styles.avatar}>
+        <Text style={styles.avatarText}>{friend.userName[0].toUpperCase()}</Text>
       </View>
-
-      {/* Card slides left to reveal the buttons */}
-      <Animated.View style={{transform: [{translateX}]}} {...panResponder.panHandlers}>
-        <View style={[styles.card, {marginBottom: 0}]}>
-          <View style={styles.avatar}>
-            <Text style={styles.avatarText}>{friend.userName[0].toUpperCase()}</Text>
-          </View>
-          <View style={styles.cardInfo}>
-            <Text style={styles.cardName}>{friend.userName}</Text>
-            <Text style={styles.cardSub}>{friend.gamesPlayed} games · {winPct}% win rate</Text>
-          </View>
-          <View style={[styles.pill, styles.pillFriends]}>
-            <Ionicons name="checkmark" size={13} color={colors.accent} />
-            <Text style={[styles.pillText, styles.pillTextFriends]}>Friends</Text>
-          </View>
-        </View>
-      </Animated.View>
-    </View>
+      <View style={styles.cardInfo}>
+        <Text style={styles.cardName}>{friend.userName}</Text>
+        <Text style={styles.cardSub}>{friend.gamesPlayed} games · {winPct}% win rate</Text>
+      </View>
+      <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+    </Pressable>
   );
 }
 
@@ -630,6 +528,9 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     marginBottom: spacing.sm,
   },
+  cardPressed: {
+    backgroundColor: colors.surface2,
+  },
   avatar: {
     width: 44,
     height: 44,
@@ -661,25 +562,6 @@ const styles = StyleSheet.create({
   pillTextPending: {color: colors.muted},
   pillReceived: {backgroundColor: '#fef9ec', borderWidth: 1, borderColor: colors.amber},
   pillTextReceived: {color: colors.accentDark},
-
-  swipeContainer: {marginBottom: spacing.sm, overflow: 'hidden', borderRadius: radii.xl},
-  swipeActions: {
-    position: 'absolute',
-    right: 0,
-    top: 0,
-    bottom: 0,
-    flexDirection: 'row',
-    width: ACTION_WIDTH,
-  },
-  swipeBtn: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-  },
-  swipeBtnBlock: {backgroundColor: colors.text2},
-  swipeBtnRemove: {backgroundColor: colors.red},
-  swipeBtnText: {fontSize: fontSizes.xs, fontWeight: '700', color: colors.white},
 
   respondRow: {flexDirection: 'row', gap: spacing.sm},
   respondBtn: {

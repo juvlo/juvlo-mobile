@@ -1,5 +1,18 @@
 import * as friendService from '../services/friendService.js';
 
+// GET /api/friendship/profile/:profileId
+const getFriendProfile = async (req, res) => {
+    try {
+        const targetProfileId = parseInt(req.params.profileId);
+        if (isNaN(targetProfileId)) return res.status(400).json({ message: 'Invalid profile ID' });
+        const result = await friendService.getFriendProfile(req.user.profileId, targetProfileId);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error('Get friend profile error:', error);
+        res.status(500).json({ message: 'Internal server error' });
+    }
+};
+
 // GET /api/friendship
 const getFriends = async (req, res) => {
     try {
@@ -100,4 +113,4 @@ const blockFriend = async (req, res) => {
     }
 };
 
-export { getFriends, searchProfiles, sendFriendRequest, getIncomingRequests, getFriendship, respondToRequest, removeFriend, blockFriend };
+export { getFriends, searchProfiles, sendFriendRequest, getIncomingRequests, getFriendship, respondToRequest, removeFriend, blockFriend, getFriendProfile };

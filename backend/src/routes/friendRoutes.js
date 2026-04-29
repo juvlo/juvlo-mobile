@@ -1,5 +1,5 @@
 import express from 'express';
-import { getFriends, searchProfiles, sendFriendRequest, getIncomingRequests, getFriendship, respondToRequest, removeFriend, blockFriend } from '../controllers/FriendController.js';
+import { getFriends, searchProfiles, sendFriendRequest, getIncomingRequests, getFriendship, respondToRequest, removeFriend, blockFriend, getFriendProfile } from '../controllers/FriendController.js';
 
 const friendRouter = express.Router();
 
@@ -8,6 +8,7 @@ friendRouter.get('/', getFriends);
 friendRouter.get('/search', searchProfiles);
 friendRouter.get('/request', getIncomingRequests);
 friendRouter.post('/request', sendFriendRequest);
+friendRouter.get('/profile/:profileId', getFriendProfile);
 
 // Parameterised routes
 friendRouter.get('/:id', getFriendship);

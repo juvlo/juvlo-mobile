@@ -228,4 +228,39 @@ const blockFriend = async (profileId, friendshipId) => {
     return { status: 200, data: { message: 'Player blocked' } };
 };
 
-export { getFriends, searchProfiles, sendFriendRequest, getIncomingRequests, respondToRequest, getFriendship, removeFriend, blockFriend };
+const getFriendProfile = async (callerId, targetProfileId) => {
+    const friendship = await prisma.friendship.findFirst({
+        where: {
+            status: 'ACCEPTED',
+            OR: [
+                { requesterId: callerId, addresseeId: targetProfileId },
+                { requesterId: targetProfileId, addresseeId: callerId },
+            ],
+        },
+    });
+
+    if (!friendship) {
+        return { status: 403, data: { message: 'You are not friends with this player' } };
+    }
+
+    const profile = await prisma.profile.findUnique({
+        where: { id: targetProfileId },
+        select: {
+            id: true,
+            userName: true,
+            gamesPlayed: true,
+            wins: true,
+            winRate: true,
+            currentStreak: true,
+            bestStreak: true,
+        },
+    });
+
+    if (!profile) {
+        return { status: 404, data: { message: 'Profile not found' } };
+    }
+
+    return { status: 200, data: { profile } };
+};
+
+export { getFriends, searchProfiles, sendFriendRequest, getIncomingRequests, respondToRequest, getFriendship, removeFriend, blockFriend, getFriendProfile };

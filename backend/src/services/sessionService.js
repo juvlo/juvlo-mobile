@@ -139,11 +139,35 @@ const getNearbySessions = async (profileId, filters) => {
         minPrice, maxPrice,
         availableOnly,
         timeSort, customFrom, customTo,
+        visibility,
     } = filters;
+
+    // Friendship subquery — matches both directions of the bidirectional Friendship row
+    const friendshipExists = Prisma.sql`
+        EXISTS (
+            SELECT 1 FROM "Friendship" f
+            WHERE f.status = 'ACCEPTED'
+              AND (
+                (f."requesterId" = ${profileId} AND f."addresseeId" = gs."hostId")
+                OR
+                (f."addresseeId" = ${profileId} AND f."requesterId" = gs."hostId")
+              )
+        )
+    `;
+
+    let visibilityCondition;
+    if (visibility === 'public') {
+        visibilityCondition = Prisma.sql`gs.visibility = 'PUBLIC'`;
+    } else if (visibility === 'friends_only') {
+        visibilityCondition = Prisma.sql`(gs.visibility = 'FRIENDS_ONLY' AND ${friendshipExists})`;
+    } else {
+        // Default: public games + friends-only games where the host is a friend
+        visibilityCondition = Prisma.sql`(gs.visibility = 'PUBLIC' OR (gs.visibility = 'FRIENDS_ONLY' AND ${friendshipExists}))`;
+    }
 
     const conditions = [
         Prisma.sql`gs.status = 'OPEN'`,
-        Prisma.sql`gs.visibility = 'PUBLIC'`,
+        visibilityCondition,
         Prisma.sql`gs."hostId" != ${profileId}`,
     ];
 
