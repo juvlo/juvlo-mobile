@@ -1,5 +1,4 @@
 import React, {useState} from 'react';
-// import dotenv from 'dotenv';
 import {
   ActivityIndicator,
   Alert,
@@ -7,16 +6,24 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  StatusBar,
   Text,
   TextInput,
+  useColorScheme,
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {Ionicons} from '@expo/vector-icons';
 import Svg, {Path} from 'react-native-svg';
-import { useRouter } from 'expo-router';
-import {colors} from '../theme';
-import {styles} from './styles/AuthScreenStyles';
+import {useRouter} from 'expo-router';
+import {
+  styles,
+  lightTheme,
+  darkTheme,
+  GLOW_LAYERS,
+  GLOW_SIZE,
+  GLOW_DARK_MULTIPLIER,
+} from './styles/AuthScreenStyles';
 import {useAuth} from '../context/AuthContext';
 
 type AuthMode = 'login' | 'signup';
@@ -24,6 +31,11 @@ type AuthMode = 'login' | 'signup';
 export default function AuthScreen() {
   const {login} = useAuth();
   const router = useRouter();
+  const colorScheme = useColorScheme();
+  const isDark = colorScheme === 'dark';
+  const c = isDark ? darkTheme : lightTheme;
+  const glowMult = isDark ? GLOW_DARK_MULTIPLIER : 1;
+
   const [mode, setMode] = useState<AuthMode>('login');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -46,64 +58,42 @@ export default function AuthScreen() {
   const canSubmit = mode === 'login' ? isLoginValid : isSignupValid;
 
   const handleSubmit = () => {
-    // mapping url based on mode
     const urlMapping = {
-      "signup": apiUrl + "/api/auth/signup",
-      "login": apiUrl + "/api/auth/login"
-    }
-
-    // mapping auth payload based on mode
+      signup: apiUrl + '/api/auth/signup',
+      login: apiUrl + '/api/auth/login',
+    };
     const bodyMapping = {
-      "signup": {
-          firstName: firstName,
-          lastName: lastName,
-          userName: userName,
-          email: email,
-          password: password,
-          confirmPassword: confirmPassword
-        },
-      "login": {
-        email: email,
-        password: password,
-      }
-    }
+      signup: {firstName, lastName, userName, email, password, confirmPassword},
+      login: {email, password},
+    };
 
-    console.log(urlMapping[mode])
     setIsLoading(true);
-    fetch(urlMapping[mode] , {
+    fetch(urlMapping[mode], {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify(bodyMapping[mode])
-    }).then(async res => {
-      console.log(res)
-      const data = await res.json();
-
-      if (!res.ok) {
-        Alert.alert('Error', data.message || 'Something went wrong. Please try again.');
-        return;
-      }
-
-      if (mode === 'signup') {
-        Alert.alert(
-          'Account Created',
-          'Your account was created successfully. Please sign in.',
-          [{ text: 'OK', onPress: () => switchMode('login') }]
-        );
-      } else {
-        await login(data.token, data.account, data.profile);
-        console.log('Login successful:', data);
-        // Navigate to tabs after successful login
-        router.replace('/(tabs)');
-      }
-    }).catch(err => {
-      console.log(err)
-      Alert.alert('Network Error', 'Could not connect to the server. Please check your connection.');
-    }).finally(() => {
-      setIsLoading(false);
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(bodyMapping[mode]),
     })
-
+      .then(async res => {
+        const data = await res.json();
+        if (!res.ok) {
+          Alert.alert('Error', data.message || 'Something went wrong. Please try again.');
+          return;
+        }
+        if (mode === 'signup') {
+          Alert.alert(
+            'Account Created',
+            'Your account was created successfully. Please sign in.',
+            [{text: 'OK', onPress: () => switchMode('login')}],
+          );
+        } else {
+          await login(data.token, data.account, data.profile);
+          router.replace('/(tabs)');
+        }
+      })
+      .catch(() => {
+        Alert.alert('Network Error', 'Could not connect to the server. Please check your connection.');
+      })
+      .finally(() => setIsLoading(false));
   };
 
   const handleGoogleAuth = () => {
@@ -128,199 +118,210 @@ export default function AuthScreen() {
     setMode(newMode);
   };
 
+  const inputStyle = [
+    styles.input,
+    {
+      backgroundColor: c.surface,
+      borderColor: c.border,
+      color: c.text,
+    },
+  ];
+
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
-    <KeyboardAvoidingView
-      style={{flex: 1}}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}>
-        {/* Header */}
-        <View style={styles.header}>
-          <Text style={styles.logoEmoji}>♟️</Text>
-          <Text style={styles.logoText}>
-            Board Game <Text style={styles.logoAccent}>Nights</Text>
-          </Text>
-        </View>
+    <SafeAreaView style={[styles.container, {backgroundColor: c.bg}]} edges={['top']}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+      <KeyboardAvoidingView
+        style={{flex: 1}}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}>
 
-        {/* Title */}
-        <Text style={styles.title}>
-          {mode === 'login' ? 'Welcome back' : 'Create your account'}
-        </Text>
-        <Text style={styles.subtitle}>
-          {mode === 'login'
-            ? 'Sign in to find games near you'
-            : 'Join the community and start playing'}
-        </Text>
+          {/* Logo */}
+          <View style={styles.logoSection}>
+            <View style={styles.logoContainer}>
+              {/* Glow sits behind everything, centered on the logo mark */}
+              <View style={styles.logoGlowWrap} pointerEvents="none">
+                {GLOW_LAYERS.map((layer, i) => (
+                  <View
+                    key={i}
+                    style={[
+                      styles.glowLayer,
+                      {
+                        width: layer.size,
+                        height: layer.size,
+                        borderRadius: layer.size / 2,
+                        opacity: layer.opacity * glowMult,
+                        top: (GLOW_SIZE - layer.size) / 2,
+                        left: (GLOW_SIZE - layer.size) / 2,
+                      },
+                    ]}
+                  />
+                ))}
+              </View>
+              <View style={[styles.logoDiamond, {borderColor: c.logoDiamond}]} />
+              <View style={styles.logoSquare}>
+                <View style={styles.dotRow}>
+                  <View style={styles.dot} />
+                  <View style={styles.dot} />
+                </View>
+                <View style={styles.dotRow}>
+                  <View style={styles.dot} />
+                  <View style={styles.dot} />
+                </View>
+              </View>
+            </View>
+            <Text style={[styles.logoText, {color: c.text}]}>juvlo</Text>
+            <Text style={styles.tagline}>FIND. JOIN. PLAY.</Text>
+          </View>
 
-        
-
-        {/* Signup extra fields */}
-        {mode === 'signup' && (
-          <>
-            <View style={styles.nameRow}>
-              <View style={styles.nameField}>
-                <Text style={styles.label}>FIRST NAME</Text>
+          {/* Signup-only fields */}
+          {mode === 'signup' && (
+            <>
+              <View style={styles.nameRow}>
                 <TextInput
-                  style={styles.input}
-                  placeholder="First"
-                  placeholderTextColor={colors.border2}
+                  style={[inputStyle, styles.nameInput]}
+                  placeholder="First name"
+                  placeholderTextColor={c.placeholder}
                   value={firstName}
                   onChangeText={setFirstName}
                   autoCapitalize="words"
                 />
-              </View>
-              <View style={styles.nameField}>
-                <Text style={styles.label}>LAST NAME</Text>
                 <TextInput
-                  style={styles.input}
-                  placeholder="Last"
-                  placeholderTextColor={colors.border2}
+                  style={[inputStyle, styles.nameInput]}
+                  placeholder="Last name"
+                  placeholderTextColor={c.placeholder}
                   value={lastName}
                   onChangeText={setLastName}
                   autoCapitalize="words"
                 />
               </View>
-            </View>
-
-            <Text style={styles.label}>USERNAME</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Enter your username"
-              placeholderTextColor={colors.border2}
-              value={userName}
-              onChangeText={setUserName}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </>
-        )}
-
-        {/* Email */}
-        <Text style={styles.label}>EMAIL</Text>
-        <TextInput
-          style={styles.input}
-          placeholder="your@email.com"
-          placeholderTextColor={colors.border2}
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-
-        {/* Password */}
-        <Text style={styles.label}>PASSWORD</Text>
-        <TextInput
-          style={styles.input}
-          placeholder={mode === 'signup' ? 'Min 8 characters' : 'Your password'}
-          placeholderTextColor={colors.border2}
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-        />
-
-        {/* Confirm Password (signup only) */}
-        {mode === 'signup' && (
-          <>
-            <Text style={styles.label}>CONFIRM PASSWORD</Text>
-            <TextInput
-              style={[
-                styles.input,
-                confirmPassword.length > 0 &&
-                  confirmPassword !== password &&
-                  styles.inputError,
-              ]}
-              placeholder="Repeat your password"
-              placeholderTextColor={colors.border2}
-              value={confirmPassword}
-              onChangeText={setConfirmPassword}
-              secureTextEntry
-            />
-            {confirmPassword.length > 0 && confirmPassword !== password && (
-              <Text style={styles.errorText}>Passwords don't match</Text>
-            )}
-          </>
-        )}
-
-        {/* Submit */}
-        <Pressable
-          style={({pressed}) => [
-            styles.submitBtn,
-            (!canSubmit || isLoading) && styles.submitBtnDisabled,
-            pressed && canSubmit && !isLoading && styles.submitBtnPressed,
-          ]}
-          onPress={handleSubmit}
-          disabled={!canSubmit || isLoading}>
-          {isLoading ? (
-            <ActivityIndicator color={colors.white} />
-          ) : (
-            <Text style={styles.submitLabel}>
-              {mode === 'login' ? 'Sign In' : 'Create Account'}
-            </Text>
+              <TextInput
+                style={inputStyle}
+                placeholder="Username"
+                placeholderTextColor={c.placeholder}
+                value={userName}
+                onChangeText={setUserName}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </>
           )}
-        </Pressable>
 
+          <TextInput
+            style={inputStyle}
+            placeholder="Email address"
+            placeholderTextColor={c.placeholder}
+            value={email}
+            onChangeText={setEmail}
+            keyboardType="email-address"
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
+          <TextInput
+            style={inputStyle}
+            placeholder={mode === 'signup' ? 'Password (8+ characters)' : 'Password'}
+            placeholderTextColor={c.placeholder}
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+          />
 
-        {/* Divider */}
-        <View style={styles.dividerRow}>
-          <View style={styles.dividerLine} />
-          <Text style={styles.dividerText}>or</Text>
-          <View style={styles.dividerLine} />
-        </View>
+          {mode === 'signup' && (
+            <>
+              <TextInput
+                style={[
+                  inputStyle,
+                  confirmPassword.length > 0 && confirmPassword !== password && {borderColor: c.error},
+                ]}
+                placeholder="Confirm password"
+                placeholderTextColor={c.placeholder}
+                value={confirmPassword}
+                onChangeText={setConfirmPassword}
+                secureTextEntry
+              />
+              {confirmPassword.length > 0 && confirmPassword !== password && (
+                <Text style={[styles.errorText, {color: c.error}]}>Passwords don't match</Text>
+              )}
+            </>
+          )}
 
-        {/* OAuth Buttons */}
-        <Pressable
-          style={({pressed}) => [
-            styles.oauthBtn,
-            pressed && styles.oauthBtnPressed,
-          ]}
-          onPress={handleGoogleAuth}>
-          <View style={styles.oauthIconWrap}>
-            <Svg width={20} height={20} viewBox="0 0 48 48">
-              <Path d="M44.5 20H24v8.5h11.8C34.7 33.9 30.1 37 24 37c-7.2 0-13-5.8-13-13s5.8-13 13-13c3.1 0 5.9 1.1 8.1 2.9l6.4-6.4C34.6 4.1 29.6 2 24 2 11.8 2 2 11.8 2 24s9.8 22 22 22c11 0 21-8 21-22 0-1.3-.2-2.7-.5-4z" fill="#FBBC05" />
-              <Path d="M6.3 14.7l7 5.1C15 15.5 19.1 12 24 12c3.1 0 5.9 1.1 8.1 2.9l6.4-6.4C34.6 4.1 29.6 2 24 2 16.3 2 9.7 6.6 6.3 14.7z" fill="#EA4335" />
-              <Path d="M24 46c5.4 0 10.3-1.8 14.1-5l-6.5-5.5C29.5 37.1 26.9 38 24 38c-6 0-11.1-4-12.8-9.5l-7 5.4C7.6 41.4 15.2 46 24 46z" fill="#34A853" />
-              <Path d="M44.5 20H24v8.5h11.8c-1 3.2-3 5.8-5.6 7.5l6.5 5.5c3.8-3.5 6.3-8.8 6.3-15.5 0-1.3-.2-2.7-.5-4z" fill="#4285F4" />
-            </Svg>
+          {/* Submit */}
+          <Pressable
+            style={({pressed}) => [
+              styles.submitBtn,
+              (!canSubmit || isLoading) && styles.submitBtnDisabled,
+              pressed && canSubmit && !isLoading && {opacity: 0.88},
+            ]}
+            onPress={handleSubmit}
+            disabled={!canSubmit || isLoading}>
+            {isLoading ? (
+              <ActivityIndicator color="#ffffff" />
+            ) : (
+              <Text style={styles.submitLabel}>
+                {mode === 'login' ? 'Sign In' : 'Create Account'}
+              </Text>
+            )}
+          </Pressable>
+
+          {/* Divider */}
+          <View style={styles.dividerRow}>
+            <View style={[styles.dividerLine, {backgroundColor: c.divider}]} />
+            <Text style={[styles.dividerText, {color: c.muted}]}>OR</Text>
+            <View style={[styles.dividerLine, {backgroundColor: c.divider}]} />
           </View>
-          <Text style={styles.oauthLabel}>Continue with Google</Text>
-        </Pressable>
 
-        {Platform.OS === 'ios' && (
+          {/* Apple (iOS only) */}
+          {Platform.OS === 'ios' && (
+            <Pressable
+              style={({pressed}) => [
+                styles.oauthBtn,
+                styles.oauthBtnAppleShadow,
+                {backgroundColor: c.appleBtn},
+                pressed && {opacity: 0.85},
+              ]}
+              onPress={handleAppleAuth}>
+              <Ionicons name="logo-apple" size={20} color={c.appleText} />
+              <Text style={[styles.oauthLabel, {color: c.appleText}]}>Continue with Apple</Text>
+            </Pressable>
+          )}
+
+          {/* Google */}
           <Pressable
             style={({pressed}) => [
               styles.oauthBtn,
-              pressed && styles.oauthBtnPressed,
+              {
+                backgroundColor: c.googleBtn,
+                borderWidth: 1.5,
+                borderColor: c.googleBorder,
+              },
+              pressed && {opacity: 0.85},
             ]}
-            onPress={handleAppleAuth}>
-            <Ionicons name="logo-apple" size={20} color={colors.text} style={styles.oauthIconWrap} />
-            <Text style={styles.oauthLabel}>Continue with Apple</Text>
+            onPress={handleGoogleAuth}>
+            <Svg width={20} height={20} viewBox="0 0 24 24">
+              <Path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+              <Path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+              <Path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+              <Path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+            </Svg>
+            <Text style={[styles.oauthLabel, {color: c.googleText}]}>Continue with Google</Text>
           </Pressable>
-        )}
 
-        
-
-        {/* Switch mode */}
-        <View style={styles.switchRow}>
-          <Text style={styles.switchText}>
-            {mode === 'login'
-              ? "Don't have an account?"
-              : 'Already have an account?'}
-          </Text>
-          <Pressable
-            onPress={() =>
-              switchMode(mode === 'login' ? 'signup' : 'login')
-            }>
-            <Text style={styles.switchLink}>
-              {mode === 'login' ? ' Sign Up' : ' Sign In'}
+          {/* Switch mode */}
+          <View style={styles.switchRow}>
+            <Text style={[styles.switchText, {color: c.muted}]}>
+              {mode === 'login' ? "Don't have an account?" : 'Already have an account?'}
             </Text>
-          </Pressable>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+            <Pressable onPress={() => switchMode(mode === 'login' ? 'signup' : 'login')}>
+              <Text style={styles.switchLink}>
+                {mode === 'login' ? ' Sign Up' : ' Sign In'}
+              </Text>
+            </Pressable>
+          </View>
+
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
