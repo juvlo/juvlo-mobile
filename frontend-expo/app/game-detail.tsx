@@ -14,7 +14,6 @@ import {router} from 'expo-router';
 import {Ionicons} from '@expo/vector-icons';
 import {useActiveSession} from '../src/context/ActiveSessionContext';
 import {useAuth} from '../src/context/AuthContext';
-import {useSocket} from '../src/context/SocketContext';
 import {colors, fonts, fontSizes, spacing, radii} from '../src/theme';
 
 const GAME_EMOJI: Record<string, string> = {
@@ -62,44 +61,16 @@ async function parseApiResponse(res: Response) {
 export default function GameDetailScreen() {
   const {activeSession, refresh} = useActiveSession();
   const {token} = useAuth();
-  const {socket} = useSocket();
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
-  const sessionId = activeSession?.session.id;
-
-  // Join the session socket room and handle real-time events
   useEffect(() => {
-    if (!socket || !sessionId) return;
+    if (!activeSession) {
+      const t = setTimeout(() => router.back(), 0);
+      return () => clearTimeout(t);
+    }
+  }, [activeSession]);
 
-    socket.emit('join-session-room', sessionId);
-
-    // Kicked player: navigate away immediately
-    socket.on('you-were-kicked', () => {
-      refresh();
-      router.back();
-      Alert.alert('Removed', 'You have been removed from this game by the host.');
-    });
-
-    socket.on('participant-kicked', () => {
-      refresh();
-    });
-
-    socket.on('participant-left', () => {
-      refresh();
-    });
-
-    return () => {
-      socket.emit('leave-session-room', sessionId);
-      socket.off('you-were-kicked');
-      socket.off('participant-kicked');
-      socket.off('participant-left');
-    };
-  }, [socket, sessionId]);
-
-  if (!activeSession) {
-    router.back();
-    return null;
-  }
+  if (!activeSession) return null;
 
   const {role, session} = activeSession;
   const isInProgress = session.status === 'INPROGRESS';
@@ -127,6 +98,37 @@ export default function GameDetailScreen() {
                 Alert.alert('Error', msg);
               }
               // refresh is handled by the participant-kicked socket event
+            } catch (e: any) {
+              Alert.alert('Error', e.message);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleTransferHost = (newHostProfileId: number, userName: string) => {
+    Alert.alert(
+      'Make Host',
+      `Make ${userName} the new host? You will become a regular player.`,
+      [
+        {text: 'Cancel', style: 'cancel'},
+        {
+          text: 'Make Host',
+          onPress: async () => {
+            try {
+              const res = await fetch(
+                `${apiUrl}/api/sessions/${session.id}/transfer-host`,
+                {
+                  method: 'PATCH',
+                  headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`},
+                  body: JSON.stringify({newHostProfileId}),
+                },
+              );
+              const {json, text} = await parseApiResponse(res);
+              if (!res.ok) {
+                Alert.alert('Error', json?.message || `Could not transfer host: ${text.slice(0, 200)}`);
+              }
             } catch (e: any) {
               Alert.alert('Error', e.message);
             }
@@ -188,7 +190,7 @@ export default function GameDetailScreen() {
           </View>
           <View style={[styles.statusBadge, isInProgress ? styles.statusInProgress : styles.statusOpen]}>
             <Text style={[styles.statusText, isInProgress ? styles.statusTextInProgress : styles.statusTextOpen]}>
-              {isInProgress ? 'In Progress' : 'Open'}
+              {isInProgress ? 'In Progress' : session.status === 'CLOSED' ? 'Closed' : 'Open'}
             </Text>
           </View>
         </View>
@@ -281,11 +283,18 @@ export default function GameDetailScreen() {
                     <View style={styles.hostTag}><Text style={styles.hostTagText}>host</Text></View>
                   )}
                   {role === 'host' && !isHost && (
-                    <Pressable
-                      style={styles.kickBtn}
-                      onPress={() => handleKick(p.id, p.profile.userName)}>
-                      <Ionicons name="remove-circle-outline" size={18} color={colors.red} />
-                    </Pressable>
+                    <View style={styles.participantActions}>
+                      <Pressable
+                        style={styles.makeHostBtn}
+                        onPress={() => handleTransferHost(p.profile.id, p.profile.userName)}>
+                        <Ionicons name="swap-horizontal-outline" size={16} color={colors.amber} />
+                      </Pressable>
+                      <Pressable
+                        style={styles.kickBtn}
+                        onPress={() => handleKick(p.id, p.profile.userName)}>
+                        <Ionicons name="remove-circle-outline" size={18} color={colors.red} />
+                      </Pressable>
+                    </View>
                   )}
                 </View>
               );
@@ -294,8 +303,8 @@ export default function GameDetailScreen() {
         </View>
       </ScrollView>
 
-      {/* Bottom action — players only */}
-      {role === 'player' && (
+      {/* Bottom action — players only, not in a closed session */}
+      {role === 'player' && session.status !== 'CLOSED' && (
         <View style={styles.bottomBar}>
           <Pressable style={styles.leaveBtn} onPress={handleLeave}>
             <Ionicons name="exit-outline" size={18} color={colors.white} />
@@ -522,8 +531,156 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     paddingVertical: spacing.md,
   },
+  participantActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  makeHostBtn: {
+    padding: spacing.xs,
+  },
   kickBtn: {
     padding: spacing.xs,
+  },
+
+  /* Result / winner picker */
+  resultSub: {
+    fontSize: fontSizes.md,
+    color: colors.muted,
+    marginBottom: spacing.md,
+  },
+  winnerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radii.md,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    marginBottom: spacing.sm,
+    backgroundColor: colors.surface2,
+  },
+  winnerRowSelected: {
+    borderColor: colors.amber,
+    backgroundColor: '#fef3c7',
+  },
+  avatarCircleSelected: {
+    backgroundColor: colors.amber,
+  },
+  avatarTextSelected: {
+    color: colors.white,
+  },
+  winnerNameSelected: {
+    fontWeight: '700',
+    color: colors.accentDark,
+  },
+  submitResultBtn: {
+    marginTop: spacing.md,
+    backgroundColor: colors.accent,
+    borderRadius: radii.lg,
+    paddingVertical: spacing.md + 2,
+    alignItems: 'center',
+  },
+  submitResultBtnDisabled: {
+    opacity: 0.35,
+  },
+  submitResultBtnText: {
+    color: colors.white,
+    fontSize: fontSizes.lg,
+    fontWeight: '700',
+  },
+  waitingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  winnerAnnouncement: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  winnerAnnouncementText: {
+    fontFamily: fonts.serif,
+    fontSize: fontSizes.xxl,
+    color: colors.accentDark,
+  },
+  myResultBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.pill,
+    marginBottom: spacing.md,
+  },
+  myResultWin: {
+    backgroundColor: colors.accentLight,
+  },
+  myResultLoss: {
+    backgroundColor: '#fee2e2',
+  },
+  myResultText: {
+    fontSize: fontSizes.sm,
+    fontWeight: '700',
+    color: colors.accentDark,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  confirmCount: {
+    fontSize: fontSizes.md,
+    color: colors.muted,
+    marginBottom: spacing.md,
+  },
+  confirmRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  confirmBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    backgroundColor: colors.accent,
+    borderRadius: radii.lg,
+    paddingVertical: spacing.md + 2,
+  },
+  confirmBtnText: {
+    color: colors.white,
+    fontSize: fontSizes.md,
+    fontWeight: '700',
+  },
+  disputeBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    borderRadius: radii.lg,
+    borderWidth: 1.5,
+    borderColor: colors.red,
+    paddingVertical: spacing.md + 2,
+  },
+  disputeBtnText: {
+    color: colors.red,
+    fontSize: fontSizes.md,
+    fontWeight: '700',
+  },
+  respondedBadge: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radii.pill,
+    backgroundColor: colors.accentLight,
+  },
+  respondedDisputed: {
+    backgroundColor: '#fee2e2',
+  },
+  respondedBadgeText: {
+    fontSize: fontSizes.sm,
+    fontWeight: '600',
+    color: colors.accentDark,
   },
 
   /* Bottom bar */

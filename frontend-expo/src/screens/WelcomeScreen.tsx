@@ -1,25 +1,27 @@
 import React, {useEffect, useRef} from 'react';
 import {
   Animated,
+  StatusBar,
   StyleSheet,
   Text,
+  useColorScheme,
   View,
-  Dimensions,
 } from 'react-native';
-import {colors, fonts, fontSizes, spacing} from '../theme';
-
-const DICE_FACES = ['⚀', '⚁', '⚂', '⚃', '⚄', '⚅'];
+import {ORANGE, GLOW_LAYERS, GLOW_SIZE, GLOW_DARK_MULTIPLIER} from './styles/AuthScreenStyles';
 
 interface WelcomeScreenProps {
   onFinish: () => void;
 }
 
 export default function WelcomeScreen({onFinish}: WelcomeScreenProps) {
+  const colorScheme = useColorScheme();
+  const isDark = colorScheme === 'dark';
+  const glowMult = isDark ? GLOW_DARK_MULTIPLIER : 1;
+
   const logoScale = useRef(new Animated.Value(0.3)).current;
   const logoOpacity = useRef(new Animated.Value(0)).current;
   const taglineOpacity = useRef(new Animated.Value(0)).current;
   const taglineTranslateY = useRef(new Animated.Value(14)).current;
-  const diceOpacity = useRef(new Animated.Value(0)).current;
   const screenOpacity = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
@@ -37,11 +39,6 @@ export default function WelcomeScreen({onFinish}: WelcomeScreenProps) {
           useNativeDriver: true,
         }),
       ]),
-      Animated.timing(diceOpacity, {
-        toValue: 0.12,
-        duration: 300,
-        useNativeDriver: true,
-      }),
       Animated.parallel([
         Animated.timing(taglineOpacity, {
           toValue: 1,
@@ -54,7 +51,7 @@ export default function WelcomeScreen({onFinish}: WelcomeScreenProps) {
           useNativeDriver: true,
         }),
       ]),
-      Animated.delay(800),
+      Animated.delay(900),
       Animated.timing(screenOpacity, {
         toValue: 0,
         duration: 350,
@@ -65,53 +62,61 @@ export default function WelcomeScreen({onFinish}: WelcomeScreenProps) {
     });
   }, []);
 
-  return (
-    <Animated.View style={[styles.container, {opacity: screenOpacity}]}>
-      {/* Scattered dice background */}
-      <Animated.View style={[styles.diceField, {opacity: diceOpacity}]}>
-        {DICE_FACES.concat(DICE_FACES, DICE_FACES).map((face, i) => (
-          <Text
-            key={i}
-            style={[
-              styles.diceIcon,
-              {
-                left: `${((i * 73 + 17) % 90) + 5}%`,
-                top: `${((i * 47 + 11) % 85) + 5}%`,
-                fontSize: 20 + (i % 4) * 8,
-                transform: [{rotate: `${(i * 37) % 360}deg`}],
-              },
-            ]}>
-            {face}
-          </Text>
-        ))}
-      </Animated.View>
+  const bg = isDark ? '#020617' : '#ffffff';
+  const textColor = isDark ? '#f8fafc' : '#111827';
+  const diamondColor = isDark ? '#1e293b' : '#e5e7eb';
 
-      {/* Center content */}
+  return (
+    <Animated.View style={[styles.container, {backgroundColor: bg, opacity: screenOpacity}]}>
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+
       <View style={styles.center}>
         <Animated.View
           style={[
             styles.logoWrap,
-            {
-              opacity: logoOpacity,
-              transform: [{scale: logoScale}],
-            },
+            {opacity: logoOpacity, transform: [{scale: logoScale}]},
           ]}>
-          <Text style={styles.logoEmoji}>♟️</Text>
-          <Text style={styles.logoText}>
-            Board Game{'\n'}
-            <Text style={styles.logoAccent}>Nights</Text>
-          </Text>
+          {/* Logo mark */}
+          <View style={styles.logoContainer}>
+            {/* Glow centered behind the logo mark */}
+            <View style={styles.logoGlowWrap} pointerEvents="none">
+              {GLOW_LAYERS.map((layer, i) => (
+                <View
+                  key={i}
+                  style={{
+                    position: 'absolute',
+                    backgroundColor: ORANGE,
+                    width: layer.size,
+                    height: layer.size,
+                    borderRadius: layer.size / 2,
+                    opacity: layer.opacity * glowMult,
+                    top: (GLOW_SIZE - layer.size) / 2,
+                    left: (GLOW_SIZE - layer.size) / 2,
+                  }}
+                />
+              ))}
+            </View>
+            <View style={[styles.logoDiamond, {borderColor: diamondColor}]} />
+            <View style={styles.logoSquare}>
+              <View style={styles.dotRow}>
+                <View style={styles.dot} />
+                <View style={styles.dot} />
+              </View>
+              <View style={styles.dotRow}>
+                <View style={styles.dot} />
+                <View style={styles.dot} />
+              </View>
+            </View>
+          </View>
+          <Text style={[styles.logoText, {color: textColor}]}>juvlo</Text>
         </Animated.View>
 
         <Animated.Text
           style={[
             styles.tagline,
-            {
-              opacity: taglineOpacity,
-              transform: [{translateY: taglineTranslateY}],
-            },
+            {opacity: taglineOpacity, transform: [{translateY: taglineTranslateY}]},
           ]}>
-          Find games. Reserve your spot. Track your wins.
+          FIND. JOIN. PLAY.
         </Animated.Text>
       </View>
     </Animated.View>
@@ -119,48 +124,65 @@ export default function WelcomeScreen({onFinish}: WelcomeScreenProps) {
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  diceField: {
-    ...StyleSheet.absoluteFillObject,
-  },
-  diceIcon: {
-    position: 'absolute',
-    color: colors.accentDark,
-  },
+  container: {flex: 1},
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: spacing.xxl,
+    paddingHorizontal: 32,
   },
   logoWrap: {
     alignItems: 'center',
-    marginBottom: spacing.lg,
+    marginBottom: 20,
   },
-  logoEmoji: {
-    fontSize: 64,
-    marginBottom: spacing.md,
+  logoContainer: {
+    width: 120,
+    height: 120,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 24,
   },
+  logoGlowWrap: {
+    position: 'absolute',
+    width: 300,
+    height: 300,
+    top: (120 - 300) / 2,
+    left: (120 - 300) / 2,
+  },
+  logoDiamond: {
+    position: 'absolute',
+    width: 96,
+    height: 96,
+    borderWidth: 4,
+    borderRadius: 24,
+    transform: [{rotate: '45deg'}],
+  },
+  logoSquare: {
+    width: 68,
+    height: 68,
+    backgroundColor: ORANGE,
+    borderRadius: 16,
+    transform: [{rotate: '-12deg'}],
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    shadowColor: ORANGE,
+    shadowOffset: {width: 0, height: 6},
+    shadowOpacity: 0.4,
+    shadowRadius: 16,
+    elevation: 10,
+  },
+  dotRow: {flexDirection: 'row', gap: 7},
+  dot: {width: 10, height: 10, borderRadius: 5, backgroundColor: '#ffffff'},
   logoText: {
-    fontFamily: fonts.serif,
-    fontSize: 42,
-    lineHeight: 48,
-    color: colors.accentDark,
-    textAlign: 'center',
-    letterSpacing: -0.5,
-  },
-  logoAccent: {
-    fontStyle: 'italic',
-    color: colors.amber,
+    fontSize: 44,
+    fontWeight: '800',
+    letterSpacing: -1,
   },
   tagline: {
-    fontFamily: fonts.sans,
-    fontSize: fontSizes.lg,
-    color: colors.muted,
-    textAlign: 'center',
-    lineHeight: 22,
+    fontSize: 12,
+    fontWeight: '700',
+    color: ORANGE,
+    letterSpacing: 4,
   },
 });

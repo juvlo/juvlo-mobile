@@ -1,11 +1,10 @@
-import React, {useState, useEffect} from 'react';
+import React, {useState} from 'react';
 import {Text, View, ScrollView, Alert} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useFocusEffect, router} from 'expo-router';
 import {useCallback} from 'react';
 import {useAuth} from '../context/AuthContext';
 import {useActiveSession} from '../context/ActiveSessionContext';
-import {useSocket} from '../context/SocketContext';
 import ActiveSessionCard from '../components/HostScreen/ActiveSessionCard';
 import HostGameModal from '../components/HostScreen/HostGameModal';
 import LoadingState from '../components/HostScreen/LoadingState';
@@ -25,7 +24,6 @@ async function parseApiResponse(res: Response) {
 export default function GamesScreen() {
   const {token} = useAuth();
   const {activeSession, loading, refresh} = useActiveSession();
-  const {socket} = useSocket();
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
   const [submitting, setSubmitting] = useState(false);
@@ -56,35 +54,6 @@ export default function GamesScreen() {
     startTime !== null &&
     (price === '' || parseFloat(price) <= 10);
 
-  // Join the session room and react to kick events so the card updates
-  // even when the player is on this screen rather than game-detail
-  useEffect(() => {
-    if (!socket || !activeSession) return;
-
-    const sessionId = activeSession.session.id;
-    socket.emit('join-session-room', sessionId);
-
-    socket.on('you-were-kicked', () => {
-      refresh();
-      Alert.alert('Removed', 'You have been removed from this game by the host.');
-    });
-
-    socket.on('participant-kicked', () => {
-      refresh();
-    });
-
-    socket.on('participant-left', () => {
-      refresh();
-    });
-
-    return () => {
-      socket.emit('leave-session-room', sessionId);
-      socket.off('you-were-kicked');
-      socket.off('participant-kicked');
-      socket.off('participant-left');
-    };
-  }, [socket, activeSession?.session.id]);
-
   // Refresh the active session every time the tab comes into focus
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
 
@@ -102,6 +71,82 @@ export default function GamesScreen() {
   };
 
   // ── Host actions ────────────────────────────────────────────────────────────
+
+  const handleEndGame = () => {
+    Alert.alert(
+      'End Game',
+      'Are you sure you want to end the game? You will then pick the winner.',
+      [
+        {text: 'Not yet', style: 'cancel'},
+        {
+          text: 'End Game',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              const res = await fetch(
+                `${apiUrl}/api/sessions/${activeSession!.session.id}/status`,
+                {
+                  method: 'PATCH',
+                  headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`},
+                  body: JSON.stringify({status: 'CLOSED'}),
+                },
+              );
+              const {json, text} = await parseApiResponse(res);
+              if (!res.ok) {
+                Alert.alert('Error', json?.message || `Could not end game: ${text.slice(0, 200)}`);
+                return;
+              }
+              refresh();
+              router.push('/log-result');
+            } catch (e: any) {
+              Alert.alert('Error', e.message);
+            }
+          },
+        },
+      ],
+    );
+  };
+
+  const handleCardPress = () => {
+    const s = activeSession;
+    if (!s) return;
+    if (s.session.status === 'CLOSED' && s.role === 'host') {
+      router.push(s.session.gameResult ? '/result-status' : '/log-result');
+    } else if (s.session.status === 'CLOSED' && s.role === 'player') {
+      router.push(s.session.gameResult ? '/confirm-result' : '/game-detail');
+    } else {
+      router.push('/game-detail');
+    }
+  };
+
+  const handleStartGame = () => {
+    Alert.alert('Start Game', 'This will lock the session and begin the game. Ready?', [
+      {text: 'Not yet', style: 'cancel'},
+      {
+        text: 'Start Game',
+        onPress: async () => {
+          try {
+            const res = await fetch(
+              `${apiUrl}/api/sessions/${activeSession!.session.id}/status`,
+              {
+                method: 'PATCH',
+                headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`},
+                body: JSON.stringify({status: 'INPROGRESS'}),
+              },
+            );
+            const {json, text} = await parseApiResponse(res);
+            if (!res.ok) {
+              Alert.alert('Error', json?.message || `Could not start game: ${text.slice(0, 200)}`);
+              return;
+            }
+            refresh();
+          } catch (e: any) {
+            Alert.alert('Error', e.message);
+          }
+        },
+      },
+    ]);
+  };
 
   const handleCancel = () => {
     Alert.alert(
@@ -236,9 +281,11 @@ export default function GamesScreen() {
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
             <ActiveSessionCard
               activeSession={activeSession}
-              onPress={() => router.push('/game-detail')}
+              onPress={handleCardPress}
               onEdit={activeSession.role === 'host' ? handleOpenEdit : undefined}
               onCancel={activeSession.role === 'host' ? handleCancel : undefined}
+              onStartGame={activeSession.role === 'host' ? handleStartGame : undefined}
+              onEndGame={activeSession.role === 'host' ? handleEndGame : undefined}
             />
           </ScrollView>
         </>

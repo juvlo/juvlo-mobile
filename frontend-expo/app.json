@@ -5,9 +5,9 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "scheme": "boardgamenights",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "splash": {
-      "backgroundColor": "#f4f1ec"
+      "backgroundColor": "#ffffff"
     },
     "ios": {
       "supportsTablet": false,

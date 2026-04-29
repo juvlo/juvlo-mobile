@@ -31,6 +31,7 @@ export type Filters = {
   customFrom: Date | null;
   customTo: Date | null;
   locationLabel: string;
+  visibility: 'all' | 'public' | 'friends_only';
 };
 
 export const DEFAULT_FILTERS: Filters = {
@@ -43,6 +44,7 @@ export const DEFAULT_FILTERS: Filters = {
   customFrom: null,
   customTo: null,
   locationLabel: '',
+  visibility: 'all',
 };
 
 export function hasActiveFilters(f: Filters): boolean {
@@ -51,7 +53,8 @@ export function hasActiveFilters(f: Filters): boolean {
     f.gameType.trim().length > 0 ||
     f.availableOnly ||
     f.timeSort !== 'earliest' ||
-    f.locationLabel.trim().length > 0
+    f.locationLabel.trim().length > 0 ||
+    f.visibility !== 'all'
   );
 }
 
@@ -74,6 +77,7 @@ export default function FilterSheet({visible, filters, onClose, onApply}: Filter
   const [local, setLocal] = useState<Filters>(filters);
   const [activePicker, setActivePicker] = useState<ActivePicker>(null);
   const [pickerMode, setPickerMode] = useState<DatePickerMode>('date');
+  const [visOpen, setVisOpen] = useState(false);
 
   useEffect(() => {
     if (visible) {
@@ -258,6 +262,53 @@ export default function FilterSheet({visible, filters, onClose, onApply}: Filter
                 value={local.gameType}
                 onChangeText={(v) => set('gameType', v)}
               />
+            </View>
+
+            {/* Visibility */}
+            <View style={s.section}>
+              <Text style={s.sectionLabel}>Visibility</Text>
+              {(() => {
+                const options: {value: Filters['visibility']; label: string}[] = [
+                  {value: 'all', label: 'All Games'},
+                  {value: 'public', label: 'Public'},
+                  {value: 'friends_only', label: 'Friends Only'},
+                ];
+                const selected = options.find(o => o.value === local.visibility)!;
+                return (
+                  <>
+                    <Pressable
+                      style={[s.dropdown, visOpen && s.dropdownOpen]}
+                      onPress={() => setVisOpen(v => !v)}>
+                      <Text style={s.dropdownText}>{selected.label}</Text>
+                      <Ionicons
+                        name={visOpen ? 'chevron-up' : 'chevron-down'}
+                        size={16}
+                        color={local.visibility !== 'all' ? colors.accent : colors.muted}
+                      />
+                    </Pressable>
+                    {visOpen && (
+                      <View style={s.dropdownMenu}>
+                        {options.map((opt, i) => (
+                          <Pressable
+                            key={opt.value}
+                            style={[s.dropdownItem, i < options.length - 1 && s.dropdownItemBorder]}
+                            onPress={() => {
+                              set('visibility', opt.value);
+                              setVisOpen(false);
+                            }}>
+                            <Text style={[s.dropdownItemText, local.visibility === opt.value && s.dropdownItemTextActive]}>
+                              {opt.label}
+                            </Text>
+                            {local.visibility === opt.value && (
+                              <Ionicons name="checkmark" size={16} color={colors.accent} />
+                            )}
+                          </Pressable>
+                        ))}
+                      </View>
+                    )}
+                  </>
+                );
+              })()}
             </View>
 
             {/* Availability */}
@@ -538,6 +589,43 @@ const s = StyleSheet.create({
     paddingVertical: 5,
   },
   pickerDoneBtnText: {color: colors.white, fontSize: fontSizes.sm, fontWeight: '700', fontFamily: fonts.sans},
+  // Visibility dropdown
+  dropdown: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: colors.surface2,
+    borderWidth: 1.5,
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+  },
+  dropdownOpen: {
+    borderColor: colors.accent,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+  },
+  dropdownText: {fontSize: fontSizes.body, color: colors.text, fontFamily: fonts.sans},
+  dropdownMenu: {
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderTopWidth: 0,
+    borderColor: colors.accent,
+    borderBottomLeftRadius: radii.md,
+    borderBottomRightRadius: radii.md,
+    overflow: 'hidden',
+  },
+  dropdownItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+  },
+  dropdownItemBorder: {borderBottomWidth: 1, borderBottomColor: colors.border},
+  dropdownItemText: {fontSize: fontSizes.body, color: colors.text2, fontFamily: fonts.sans},
+  dropdownItemTextActive: {color: colors.accent, fontWeight: '600'},
   // Footer
   footer: {
     paddingHorizontal: spacing.xl,

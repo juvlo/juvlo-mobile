@@ -11,6 +11,9 @@ import {
     joinSession,
     leaveSession,
     kickParticipant,
+    transferHost,
+    logResult,
+    confirmResult,
 } from '../controllers/SessionController.js';
 
 // All routes below are mounted at /api/sessions and protected by jwtAuthFilter (see server.js)
@@ -24,5 +27,8 @@ sessionRouter.put("/:id", updateOpenSession);         // host edits an OPEN sess
 sessionRouter.post("/:id/join", joinSession);                          // player joins a session
 sessionRouter.post("/:id/leave", leaveSession);                        // player leaves a session
 sessionRouter.patch("/:id/participants/:pid/kick", kickParticipant);   // host kicks a participant
+sessionRouter.patch("/:id/transfer-host", transferHost);               // host transfers host role
+sessionRouter.post("/:id/result", logResult);                          // host logs winner
+sessionRouter.post("/:id/confirm", confirmResult);                     // player confirms or disputes result
 
 export default sessionRouter;

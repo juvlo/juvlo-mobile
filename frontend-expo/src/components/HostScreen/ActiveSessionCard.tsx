@@ -4,6 +4,7 @@ import {Ionicons} from '@expo/vector-icons';
 import {colors} from '../../theme';
 import {styles} from '../../screens/styles/HostScreenStyles';
 import {ActiveSessionData} from '../../context/ActiveSessionContext';
+import {useConfirmTimer, formatCountdown} from '../../hooks/useConfirmTimer';
 
 const GAME_EMOJI: Record<string, string> = {
   catan: '🏝️', poker: '🃏', chess: '♟️', mtg: '⚡',
@@ -29,6 +30,8 @@ interface ActiveSessionCardProps {
   onPress?: () => void;
   onEdit?: () => void;
   onCancel?: () => void;
+  onStartGame?: () => void;
+  onEndGame?: () => void;
 }
 
 export default function ActiveSessionCard({
@@ -36,10 +39,24 @@ export default function ActiveSessionCard({
   onPress,
   onEdit,
   onCancel,
+  onStartGame,
+  onEndGame,
 }: ActiveSessionCardProps) {
   if (!activeSession) return null;
   const {role, session} = activeSession;
+  const isOpen = session.status === 'OPEN';
   const isInProgress = session.status === 'INPROGRESS';
+  const isClosed = session.status === 'CLOSED';
+
+  const showPlayerTimer =
+    role === 'player' &&
+    isClosed &&
+    !!session.gameResult?.autoConfirmAt &&
+    !session.myRecord?.confirmed &&
+    !session.myRecord?.disputed;
+
+  const secondsLeft = useConfirmTimer(showPlayerTimer ? session.gameResult!.autoConfirmAt : null);
+  const isUrgent = secondsLeft <= 60 && secondsLeft > 0;
 
   return (
     <View style={styles.activeSection}>
@@ -54,9 +71,9 @@ export default function ActiveSessionCard({
             <Text style={styles.activeCardTitle}>{session.title}</Text>
             <Text style={styles.activeCardType}>{session.type}</Text>
           </View>
-          <View style={[styles.statusBadge, isInProgress ? styles.statusInProgress : styles.statusOpen]}>
-            <Text style={[styles.statusText, isInProgress ? styles.statusTextInProgress : styles.statusTextOpen]}>
-              {isInProgress ? 'In Progress' : 'Open'}
+          <View style={[styles.statusBadge, isInProgress ? styles.statusInProgress : isClosed ? styles.statusClosed : styles.statusOpen]}>
+            <Text style={[styles.statusText, isInProgress ? styles.statusTextInProgress : isClosed ? styles.statusTextClosed : styles.statusTextOpen]}>
+              {isInProgress ? 'In Progress' : isClosed ? 'Game Over' : 'Open'}
             </Text>
           </View>
         </View>
@@ -89,30 +106,81 @@ export default function ActiveSessionCard({
           ))}
         </View>
 
-        {/* Actions — host only: Edit + Cancel */}
+        {/* Actions — host only */}
         {role === 'host' && (
-          <View style={styles.actionsRow}>
-            {!isInProgress && onEdit && (
-              <Pressable style={styles.editBtn} onPress={onEdit}>
-                <Ionicons name="pencil-outline" size={14} color={colors.accent} />
-                <Text style={styles.editBtnText}>Edit</Text>
-              </Pressable>
+          <>
+            {isInProgress && onEndGame && (
+              <View style={styles.actionsRow}>
+                <Pressable style={styles.endGameBtn} onPress={onEndGame}>
+                  <Ionicons name="flag-outline" size={14} color={colors.white} />
+                  <Text style={styles.endGameBtnText}>End Game</Text>
+                </Pressable>
+              </View>
             )}
-            {onCancel && (
-              <Pressable style={styles.cancelSessionBtn} onPress={onCancel}>
-                <Ionicons name="close-circle-outline" size={14} color={colors.red} />
-                <Text style={styles.cancelSessionBtnText}>Cancel Game</Text>
-              </Pressable>
+            {isClosed && (
+              <View style={styles.actionsRow}>
+                <View style={styles.closedHint}>
+                  <Ionicons name="trophy-outline" size={13} color={colors.muted} />
+                  <Text style={styles.closedHintText}>
+                    {session.gameResult ? `${session.gameResult.confirmed}/${session.gameResult.total} confirmed` : 'Tap to log the winner'}
+                  </Text>
+                </View>
+              </View>
             )}
-          </View>
+            {isOpen && (
+              <View style={styles.actionsRow}>
+                {onStartGame && session.spotsFilled >= 2 ? (
+                  <Pressable style={styles.startGameBtn} onPress={onStartGame}>
+                    <Ionicons name="play-circle-outline" size={14} color={colors.white} />
+                    <Text style={styles.startGameBtnText}>Start Game</Text>
+                  </Pressable>
+                ) : (
+                  <View style={styles.startGameHint}>
+                    <Ionicons name="people-outline" size={13} color={colors.muted} />
+                    <Text style={styles.startGameHintText}>
+                      Need {2 - session.spotsFilled} more player{2 - session.spotsFilled !== 1 ? 's' : ''} to start
+                    </Text>
+                  </View>
+                )}
+              </View>
+            )}
+            {!isClosed && (
+              <View style={styles.actionsRow}>
+                {isOpen && onEdit && (
+                  <Pressable style={styles.editBtn} onPress={onEdit}>
+                    <Ionicons name="pencil-outline" size={14} color={colors.accent} />
+                    <Text style={styles.editBtnText}>Edit</Text>
+                  </Pressable>
+                )}
+                {onCancel && (
+                  <Pressable style={styles.cancelSessionBtn} onPress={onCancel}>
+                    <Ionicons name="close-circle-outline" size={14} color={colors.red} />
+                    <Text style={styles.cancelSessionBtnText}>Cancel Game</Text>
+                  </Pressable>
+                )}
+              </View>
+            )}
+          </>
         )}
 
-        {/* Tap hint for players */}
+        {/* Player sections */}
         {role === 'player' && (
-          <View style={styles.actionsRow}>
-            <Ionicons name="chevron-forward-outline" size={14} color={colors.muted} />
-            <Text style={[styles.detailText, {color: colors.muted}]}>Tap to view details</Text>
-          </View>
+          <>
+            {showPlayerTimer && (
+              <View style={[styles.actionsRow, isUrgent && {backgroundColor: '#fef2f2', borderRadius: 8, padding: 6}]}>
+                <Ionicons name="timer-outline" size={14} color={isUrgent ? colors.red : colors.muted} />
+                <Text style={[styles.detailText, {color: isUrgent ? colors.red : colors.muted, fontWeight: isUrgent ? '600' : '400'}]}>
+                  {secondsLeft > 0
+                    ? `Auto-confirmed in ${formatCountdown(secondsLeft)}`
+                    : 'Vote auto-confirmed'}
+                </Text>
+              </View>
+            )}
+            <View style={styles.actionsRow}>
+              <Ionicons name="chevron-forward-outline" size={14} color={colors.muted} />
+              <Text style={[styles.detailText, {color: colors.muted}]}>Tap to view details</Text>
+            </View>
+          </>
         )}
       </Pressable>
     </View>

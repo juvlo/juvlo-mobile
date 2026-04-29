@@ -4,6 +4,7 @@ import express from 'express';
 import cors from 'cors';
 import authRoutes from './src/routes/authRoutes.js';
 import sessionRoutes from './src/routes/sessionRoutes.js';
+import friendRoutes from './src/routes/friendRoutes.js';
 import jwtAuthFiler from './src/middleware/jwtAuthFilter.js';
 import { initSocket } from './src/socket/socketManager.js';
 
@@ -16,6 +17,7 @@ app.use('/api/auth', authRoutes);
 
 app.use(jwtAuthFiler);
 app.use('/api/sessions', sessionRoutes);
+app.use('/api/friendship', friendRoutes);
 
 initSocket(httpServer);
 
