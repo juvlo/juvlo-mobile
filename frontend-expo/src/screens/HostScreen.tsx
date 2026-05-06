@@ -81,12 +81,12 @@ export default function HostScreen() {
   const fetchActiveSession = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const fetchStart = Date.now();
     try {
       const res = await fetch(`${apiUrl}/api/sessions/active`, {
         headers: {Authorization: `Bearer ${token}`},
       });
       const {json, text} = await parseApiResponse(res);
-      console.log('fetchActiveSession response', {status: res.status, ok: res.ok, json, text});
       if (!res.ok) {
         const message = json?.message || `Failed to load: ${text.slice(0, 200)}`;
         throw new Error(message);
@@ -95,7 +95,9 @@ export default function HostScreen() {
     } catch (e: any) {
       setError(e.message || 'Unknown fetch error');
     } finally {
-      setLoading(false);
+      const elapsed = Date.now() - fetchStart;
+      const remaining = Math.max(0, 2500 - elapsed);
+      setTimeout(() => setLoading(false), remaining);
     }
   }, [apiUrl, token]);
 

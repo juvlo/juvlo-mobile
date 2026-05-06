@@ -2,6 +2,7 @@ import React, {useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,17 +14,9 @@ import {
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {Ionicons} from '@expo/vector-icons';
 import Svg, {Path} from 'react-native-svg';
 import {useRouter} from 'expo-router';
-import {
-  styles,
-  lightTheme,
-  darkTheme,
-  GLOW_LAYERS,
-  GLOW_SIZE,
-  GLOW_DARK_MULTIPLIER,
-} from './styles/AuthScreenStyles';
+import {styles, lightTheme, darkTheme, ORANGE} from './styles/AuthScreenStyles';
 import {useAuth} from '../context/AuthContext';
 
 type AuthMode = 'login' | 'signup';
@@ -34,7 +27,6 @@ export default function AuthScreen() {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
   const c = isDark ? darkTheme : lightTheme;
-  const glowMult = isDark ? GLOW_DARK_MULTIPLIER : 1;
 
   const [mode, setMode] = useState<AuthMode>('login');
   const [firstName, setFirstName] = useState('');
@@ -44,6 +36,7 @@ export default function AuthScreen() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [focusedField, setFocusedField] = useState<string | null>(null);
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
   const isLoginValid = email.length > 0 && password.length > 0;
@@ -118,13 +111,15 @@ export default function AuthScreen() {
     setMode(newMode);
   };
 
-  const inputStyle = [
+  const inputStyle = (field: string, extra?: object) => [
     styles.input,
     {
       backgroundColor: c.surface,
-      borderColor: c.border,
+      borderColor: focusedField === field ? ORANGE : c.border,
       color: c.text,
+      ...(focusedField === field && styles.inputFocused),
     },
+    extra,
   ];
 
   return (
@@ -140,39 +135,12 @@ export default function AuthScreen() {
 
           {/* Logo */}
           <View style={styles.logoSection}>
-            <View style={styles.logoContainer}>
-              {/* Glow sits behind everything, centered on the logo mark */}
-              <View style={styles.logoGlowWrap} pointerEvents="none">
-                {GLOW_LAYERS.map((layer, i) => (
-                  <View
-                    key={i}
-                    style={[
-                      styles.glowLayer,
-                      {
-                        width: layer.size,
-                        height: layer.size,
-                        borderRadius: layer.size / 2,
-                        opacity: layer.opacity * glowMult,
-                        top: (GLOW_SIZE - layer.size) / 2,
-                        left: (GLOW_SIZE - layer.size) / 2,
-                      },
-                    ]}
-                  />
-                ))}
-              </View>
-              <View style={[styles.logoDiamond, {borderColor: c.logoDiamond}]} />
-              <View style={styles.logoSquare}>
-                <View style={styles.dotRow}>
-                  <View style={styles.dot} />
-                  <View style={styles.dot} />
-                </View>
-                <View style={styles.dotRow}>
-                  <View style={styles.dot} />
-                  <View style={styles.dot} />
-                </View>
-              </View>
-            </View>
-            <Text style={[styles.logoText, {color: c.text}]}>juvlo</Text>
+            <Image
+              source={require('../../assets/logo.png')}
+              style={styles.logoImage}
+              resizeMode="contain"
+            />
+            <Text style={styles.logoText}>juvlo</Text>
             <Text style={styles.tagline}>FIND. JOIN. PLAY.</Text>
           </View>
 
@@ -181,28 +149,34 @@ export default function AuthScreen() {
             <>
               <View style={styles.nameRow}>
                 <TextInput
-                  style={[inputStyle, styles.nameInput]}
+                  style={[inputStyle('firstName'), styles.nameInput]}
                   placeholder="First name"
                   placeholderTextColor={c.placeholder}
                   value={firstName}
                   onChangeText={setFirstName}
+                  onFocus={() => setFocusedField('firstName')}
+                  onBlur={() => setFocusedField(null)}
                   autoCapitalize="words"
                 />
                 <TextInput
-                  style={[inputStyle, styles.nameInput]}
+                  style={[inputStyle('lastName'), styles.nameInput]}
                   placeholder="Last name"
                   placeholderTextColor={c.placeholder}
                   value={lastName}
                   onChangeText={setLastName}
+                  onFocus={() => setFocusedField('lastName')}
+                  onBlur={() => setFocusedField(null)}
                   autoCapitalize="words"
                 />
               </View>
               <TextInput
-                style={inputStyle}
+                style={inputStyle('userName')}
                 placeholder="Username"
                 placeholderTextColor={c.placeholder}
                 value={userName}
                 onChangeText={setUserName}
+                onFocus={() => setFocusedField('userName')}
+                onBlur={() => setFocusedField(null)}
                 autoCapitalize="none"
                 autoCorrect={false}
               />
@@ -210,35 +184,40 @@ export default function AuthScreen() {
           )}
 
           <TextInput
-            style={inputStyle}
+            style={inputStyle('email')}
             placeholder="Email address"
             placeholderTextColor={c.placeholder}
             value={email}
             onChangeText={setEmail}
+            onFocus={() => setFocusedField('email')}
+            onBlur={() => setFocusedField(null)}
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
           />
           <TextInput
-            style={inputStyle}
+            style={inputStyle('password')}
             placeholder={mode === 'signup' ? 'Password (8+ characters)' : 'Password'}
             placeholderTextColor={c.placeholder}
             value={password}
             onChangeText={setPassword}
+            onFocus={() => setFocusedField('password')}
+            onBlur={() => setFocusedField(null)}
             secureTextEntry
           />
 
           {mode === 'signup' && (
             <>
               <TextInput
-                style={[
-                  inputStyle,
-                  confirmPassword.length > 0 && confirmPassword !== password && {borderColor: c.error},
-                ]}
+                style={inputStyle('confirmPassword', {
+                  ...(confirmPassword.length > 0 && confirmPassword !== password && {borderColor: c.error}),
+                })}
                 placeholder="Confirm password"
                 placeholderTextColor={c.placeholder}
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
+                onFocus={() => setFocusedField('confirmPassword')}
+                onBlur={() => setFocusedField(null)}
                 secureTextEntry
               />
               {confirmPassword.length > 0 && confirmPassword !== password && (
@@ -252,7 +231,7 @@ export default function AuthScreen() {
             style={({pressed}) => [
               styles.submitBtn,
               (!canSubmit || isLoading) && styles.submitBtnDisabled,
-              pressed && canSubmit && !isLoading && {opacity: 0.88},
+              pressed && canSubmit && !isLoading && styles.submitBtnPressed,
             ]}
             onPress={handleSubmit}
             disabled={!canSubmit || isLoading}>
@@ -279,10 +258,12 @@ export default function AuthScreen() {
                 styles.oauthBtn,
                 styles.oauthBtnAppleShadow,
                 {backgroundColor: c.appleBtn},
-                pressed && {opacity: 0.85},
+                pressed && styles.oauthBtnPressed,
               ]}
               onPress={handleAppleAuth}>
-              <Ionicons name="logo-apple" size={20} color={c.appleText} />
+              <Svg width={20} height={20} viewBox="0 0 24 24" fill={c.appleText}>
+                <Path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.62-1.496 3.6-2.998 1.14-1.675 1.606-3.296 1.624-3.376-.039-.013-3.156-1.213-3.181-4.825-.026-3.041 2.484-4.52 2.597-4.59-1.425-2.083-3.626-2.368-4.41-2.42-1.924-.22-3.79 1.146-4.515 1.146zM15.116 4.341c.828-1.002 1.385-2.396 1.233-3.784-1.183.047-2.639.785-3.493 1.812-.767.906-1.405 2.333-1.225 3.693 1.317.102 2.656-.723 3.485-1.721z" />
+              </Svg>
               <Text style={[styles.oauthLabel, {color: c.appleText}]}>Continue with Apple</Text>
             </Pressable>
           )}
@@ -296,7 +277,7 @@ export default function AuthScreen() {
                 borderWidth: 1.5,
                 borderColor: c.googleBorder,
               },
-              pressed && {opacity: 0.85},
+              pressed && styles.oauthBtnPressed,
             ]}
             onPress={handleGoogleAuth}>
             <Svg width={20} height={20} viewBox="0 0 24 24">

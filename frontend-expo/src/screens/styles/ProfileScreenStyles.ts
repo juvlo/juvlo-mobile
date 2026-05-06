@@ -7,7 +7,7 @@ export const styles = StyleSheet.create({
     backgroundColor: colors.bg,
   },
   scroll: {
-    paddingBottom: spacing.xxxl,
+    paddingBottom: spacing.tabBar,
   },
 
   /* Hero */

@@ -512,7 +512,7 @@ const styles = StyleSheet.create({
   },
   badgeText: {fontSize: 10, fontWeight: '700', color: colors.white},
 
-  scroll: {paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.huge},
+  scroll: {paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.tabBar},
   loader: {marginTop: spacing.xl},
   emptyState: {alignItems: 'center', paddingTop: spacing.huge, gap: spacing.md},
   emptyText: {fontSize: fontSizes.md, color: colors.muted, textAlign: 'center', maxWidth: 260},
