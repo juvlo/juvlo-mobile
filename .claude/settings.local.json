@@ -2,7 +2,15 @@
   "permissions": {
     "allow": [
       "Bash(npm install *)",
-      "Bash(node -e ' *)"
+      "Bash(node -e ' *)",
+      "Bash(Get-ChildItem -Recurse \"C:\\\\repositories\\\\boardgame-project\\\\frontend-expo\\\\app\" -Filter \"*.tsx\")",
+      "Bash(Select-Object FullName)",
+      "Bash(Get-ChildItem -Path \"C:\\\\repositories\\\\boardgame-project\\\\backend\" -Recurse -Filter \"*.ts\" -Exclude node_modules)",
+      "Bash(Select-Object -First 50)",
+      "Bash(Get-ChildItem -Path \"C:\\\\repositories\\\\boardgame-project\\\\draft\" -Recurse -Depth 3)",
+      "Bash(Select-Object FullName, PSIsContainer)",
+      "Bash(Sort-Object FullName)",
+      "Bash(xargs grep -l \"ProfileScreen\\\\|profile.*screen\\\\|ProfileTab\")"
     ]
   }
 }

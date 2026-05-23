@@ -268,7 +268,10 @@ export default function ResultStatusScreen() {
     return null;
   }
 
-  if (!activeSession.session.gameResult) {
+  const {session} = activeSession;
+  const gameResult = session.gameResult;
+
+  if (!gameResult) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         <ActivityIndicator style={styles.loader} color={c.accent} size="large" />
@@ -276,8 +279,7 @@ export default function ResultStatusScreen() {
     );
   }
 
-  const {session} = activeSession;
-  const {gameResult, participants} = session;
+  const {participants} = session;
   const participantRecords = session.participantRecords ?? [];
   const hostId = session.host.id;
   const isUrgent = secondsLeft <= 60 && secondsLeft > 0;

@@ -26,7 +26,7 @@ type AuthState = {
 
 type AuthContextType = AuthState & {
   login: (token: string, account: Account, profile: Profile | null) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
   isAuthenticated: boolean;
   isLoading: boolean;
 };

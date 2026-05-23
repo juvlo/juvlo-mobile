@@ -1,18 +1,7 @@
-import {useEffect} from 'react';
-import {Tabs, useRouter} from 'expo-router';
-import {useAuth} from '../../src/context/AuthContext';
+import {Tabs} from 'expo-router';
 import CustomTabBar from '../../src/components/CustomTabBar';
 
 export default function TabsLayout() {
-  const {isAuthenticated, isLoading} = useAuth();
-  const router = useRouter();
-
-  useEffect(() => {
-    if (!isLoading && !isAuthenticated) {
-      router.replace('/');
-    }
-  }, [isAuthenticated, isLoading]);
-
   return (
     <Tabs
       tabBar={(props) => <CustomTabBar {...props} />}

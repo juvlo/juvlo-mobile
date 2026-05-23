@@ -104,11 +104,6 @@ const autoConfirmPending = async (sessionId) => {
     });
     if (!existing || existing.confirmedByAll) return;
 
-    const unresponded = await prisma.playerGameRecord.findMany({
-        where: { gameSessionId: sessionId, confirmed: false, disputed: false },
-    });
-    if (unresponded.length === 0) return;
-
     await prisma.playerGameRecord.updateMany({
         where: { gameSessionId: sessionId, confirmed: false, disputed: false },
         data: { confirmed: true },
@@ -132,17 +127,17 @@ const autoConfirmPending = async (sessionId) => {
     // Majority rule: disputes from a minority don't block finalization.
     // Disputes are flagged in PlayerGameRecord for manual review but stats still update.
     if (confirmedCount > total / 2) {
-        await prisma.gameResult.update({
-            where: { gameSessionId: sessionId },
-            data: { confirmedByAll: true },
-        });
-
         const finalResult = await prisma.gameResult.findUnique({
             where: { gameSessionId: sessionId },
             include: { winner: { select: { id: true, userName: true } } },
         });
 
         await Promise.all(allRecords.map(r => recalculateStats(r.profileId)));
+
+        await prisma.gameResult.update({
+            where: { gameSessionId: sessionId },
+            data: { confirmedByAll: true },
+        });
 
         io?.to(`session:${sessionId}`).emit('session-result-finalized', {
             sessionId,
@@ -192,17 +187,17 @@ const confirmResult = async (sessionId, profileId, approved) => {
 
     // Finalize when everyone has responded and majority approved
     if (respondedCount === total && confirmedCount > total / 2) {
-        await prisma.gameResult.update({
-            where: { gameSessionId: sessionId },
-            data: { confirmedByAll: true },
-        });
-
         const gameResult = await prisma.gameResult.findUnique({
             where: { gameSessionId: sessionId },
             include: { winner: { select: { id: true, userName: true } } },
         });
 
         await Promise.all(allRecords.map(r => recalculateStats(r.profileId)));
+
+        await prisma.gameResult.update({
+            where: { gameSessionId: sessionId },
+            data: { confirmedByAll: true },
+        });
 
         io?.to(`session:${sessionId}`).emit('session-result-finalized', {
             sessionId,

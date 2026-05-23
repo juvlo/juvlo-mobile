@@ -1,11 +1,40 @@
-import { Stack } from 'expo-router';
+import {Stack} from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { View } from 'react-native';
 import { useFonts, FredokaOne_400Regular } from '@expo-google-fonts/fredoka-one';
-import { AuthProvider } from '../src/context/AuthContext';
+import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { LocationProvider } from '../src/context/LocationContext';
 import { ActiveSessionProvider } from '../src/context/ActiveSessionContext';
 import { colors } from '../src/theme';
+
+function RootStack() {
+  const {isAuthenticated, isLoading} = useAuth();
+
+  return (
+    <>
+      <StatusBar style="dark" />
+      <Stack
+        screenOptions={{
+          headerShown: false,
+          contentStyle: { backgroundColor: colors.bg },
+        }}>
+        <Stack.Protected guard={!isLoading && !isAuthenticated}>
+          <Stack.Screen name="index" />
+        </Stack.Protected>
+
+        <Stack.Protected guard={!isLoading && isAuthenticated}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="confirm-result" />
+          <Stack.Screen name="friend-profile" />
+          <Stack.Screen name="game-detail" />
+          <Stack.Screen name="game-over" />
+          <Stack.Screen name="log-result" />
+          <Stack.Screen name="result-status" />
+        </Stack.Protected>
+      </Stack>
+    </>
+  );
+}
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({ FredokaOne_400Regular });
@@ -16,13 +45,7 @@ export default function RootLayout() {
     <AuthProvider>
       <ActiveSessionProvider>
         <LocationProvider>
-          <StatusBar style="dark" />
-          <Stack
-            screenOptions={{
-              headerShown: false,
-              contentStyle: { backgroundColor: colors.bg },
-            }}
-          />
+          <RootStack />
         </LocationProvider>
       </ActiveSessionProvider>
     </AuthProvider>

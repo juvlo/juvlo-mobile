@@ -406,7 +406,7 @@ function DetailRow({
     <View style={styles.detailRow}>
       <Ionicons name={icon} size={16} color={mutedColor} style={styles.detailIcon} />
       <Text style={styles.detailLabel}>{label}</Text>
-      <Text style={[styles.detailValue, valueColor ? {color: valueColor} : null]}>{value}</Text>
+      <Text style={[styles.detailValue, valueColor ? {color: valueColor} : null]} numberOfLines={1}>{value}</Text>
     </View>
   );
 }

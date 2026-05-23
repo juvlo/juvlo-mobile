@@ -74,10 +74,10 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
   const activeSessionRef = useRef<ActiveSessionData>(null);
   // Socket is only alive while there is an active session.
   const socketRef = useRef<Socket | null>(null);
-  // Set true by session-result-update so that refresh() does not null out activeSession
-  // before session-result-finalized arrives. Nulling activeSession disconnects the socket
-  // and removes all handlers, causing the finalized event to be lost and the host/player
-  // to stay stuck on the result screen.
+  const navigatedToGameOverRef = useRef(false);
+  // Set true by session-result-update so refresh() can distinguish a finalized result
+  // from an ordinary missing active session. If the final socket event is missed, refresh()
+  // falls back to routing from the last known result state.
   const finalizationPendingRef = useRef(false);
 
   const refresh = useCallback(async () => {
@@ -97,15 +97,34 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
       }
       const json = await res.json();
       const next: ActiveSessionData = json?.activeSession ?? null;
-      setActiveSession(prev =>
-        finalizationPendingRef.current && prev !== null && next === null ? prev : next,
-      );
+      setActiveSession(prev => {
+        if (next !== null) {
+          if (next.session.status !== 'CLOSED' || !next.session.gameResult) {
+            navigatedToGameOverRef.current = false;
+          }
+          return next;
+        }
+
+        if (
+          !navigatedToGameOverRef.current &&
+          prev?.session.status === 'CLOSED' &&
+          prev.session.gameResult &&
+          profile?.id
+        ) {
+          finalizationPendingRef.current = false;
+          navigatedToGameOverRef.current = true;
+          const result = prev.session.gameResult.winnerId === profile.id ? 'WIN' : 'LOSS';
+          router.replace(`/game-over?result=${result}`);
+        }
+
+        return null;
+      });
     } catch {
       if (!finalizationPendingRef.current) setActiveSession(null);
     } finally {
       setLoading(false);
     }
-  }, [token, apiUrl]);
+  }, [token, apiUrl, profile?.id]);
 
   useEffect(() => {
     activeSessionRef.current = activeSession;
@@ -197,6 +216,7 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
 
     const onResultFinalized = ({winnerId}: {winnerId: number; winnerName: string; statsUpdated: boolean}) => {
       finalizationPendingRef.current = false;
+      navigatedToGameOverRef.current = true;
       const result = profile?.id === winnerId ? 'WIN' : 'LOSS';
       router.replace(`/game-over?result=${result}`);
       // Do NOT call refresh() here — it would clear activeSession while result-status is still

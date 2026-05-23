@@ -385,11 +385,13 @@ export function makeStyles(c: Colors) {
       alignItems: 'center',
       gap: 14,
       paddingLeft: 2,
+      overflow: 'hidden',
     },
     gameCardMetaItem: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 5,
+      flexShrink: 0,
     },
     gameCardMetaText: {
       fontSize: 13,

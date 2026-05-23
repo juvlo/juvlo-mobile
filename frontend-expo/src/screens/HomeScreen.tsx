@@ -207,7 +207,7 @@ function GameCard({session: s, blocked, onPress}: GameCardProps) {
           <Ionicons name="calendar-outline" size={13} color={c.muted} />
           <Text style={styles.gameCardMetaText}>{formatTime(s.startTime)}</Text>
         </View>
-        <View style={styles.gameCardMetaItem}>
+        <View style={[styles.gameCardMetaItem, {flex: 1, minWidth: 0}]}>
           <Ionicons name="location-outline" size={13} color={c.muted} />
           <Text style={styles.gameCardMetaText} numberOfLines={1}>
             {s.location}
