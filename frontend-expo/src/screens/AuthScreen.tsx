@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import Svg, {Path} from 'react-native-svg';
-import {useRouter} from 'expo-router';
+import {useLocalSearchParams, useRouter} from 'expo-router';
 import {styles, lightTheme, darkTheme, ORANGE} from './styles/AuthScreenStyles';
 import {useAuth} from '../context/AuthContext';
 
@@ -24,6 +24,7 @@ type AuthMode = 'login' | 'signup';
 export default function AuthScreen() {
   const {login} = useAuth();
   const router = useRouter();
+  const {redirect} = useLocalSearchParams<{redirect?: string}>();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
   const c = isDark ? darkTheme : lightTheme;
@@ -80,7 +81,10 @@ export default function AuthScreen() {
           );
         } else {
           await login(data.token, data.account, data.profile);
-          router.replace('/(tabs)');
+          const nextPath = typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')
+            ? redirect
+            : '/(tabs)';
+          router.replace(nextPath as any);
         }
       })
       .catch(() => {

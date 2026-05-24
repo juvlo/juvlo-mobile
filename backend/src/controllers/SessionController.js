@@ -37,7 +37,7 @@ const getSessionById = async (req, res) => {
         if (isNaN(sessionId)) {
             return res.status(400).json({ message: "Invalid session ID" });
         }
-        const result = await sessionService.getSessionById(sessionId);
+        const result = await sessionService.getSessionById(sessionId, req.user.profileId);
         res.status(result.status).json(result.data);
     } catch (error) {
         console.error("Get session error:", error);
@@ -108,6 +108,26 @@ const joinSession = async (req, res) => {
         res.status(result.status).json(result.data);
     } catch (error) {
         console.error("Join session error:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+};
+
+const getInviteLinkSession = async (req, res) => {
+    try {
+        const result = await sessionService.getInviteLinkSession(req.params.token);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error("Get invite link session error:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+};
+
+const joinSessionByInviteLink = async (req, res) => {
+    try {
+        const result = await sessionService.joinSessionByInviteLink(req.params.token, req.user.profileId);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error("Join session by invite link error:", error);
         res.status(500).json({ message: "Internal server error" });
     }
 };
@@ -200,7 +220,9 @@ export {
     updateSessionStatus,
     getActiveSession,
     updateOpenSession,
+    getInviteLinkSession,
     joinSession,
+    joinSessionByInviteLink,
     leaveSession,
     kickParticipant,
     transferHost,

@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {router, useFocusEffect, useLocalSearchParams} from 'expo-router';
+import * as Linking from 'expo-linking';
 import {Ionicons} from '@expo/vector-icons';
 import {useAuth} from '../context/AuthContext';
 import {useActiveSession} from '../context/ActiveSessionContext';
@@ -38,6 +39,7 @@ type SessionDetail = {
   spotsFilled: number;
   startTime: string;
   visibility: 'PUBLIC' | 'FRIENDS_ONLY' | 'INVITE_ONLY';
+  inviteLinkToken?: string | null;
   host: {id: number; userName: string};
 };
 
@@ -51,8 +53,8 @@ function formatTime(iso: string) {
   });
 }
 
-function makeInviteLink(sessionId: string | number) {
-  return `boardgamenights://invite/${sessionId}`;
+function makeInviteLink(token: string) {
+  return Linking.createURL(`/invite/${token}`);
 }
 
 function makeStyles(c: Colors) {
@@ -315,7 +317,7 @@ export default function InviteUsersScreen() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
 
-  const inviteLink = sessionId ? makeInviteLink(sessionId) : '';
+  const inviteLink = session?.inviteLinkToken ? makeInviteLink(session.inviteLinkToken) : '';
 
   const fetchData = useCallback(async () => {
     if (!token || !sessionId) return;
@@ -367,10 +369,18 @@ export default function InviteUsersScreen() {
   };
 
   const copyLink = () => {
+    if (!inviteLink) {
+      Alert.alert('Invite Link Unavailable', 'This game does not have a shareable invite link yet.');
+      return;
+    }
     Alert.alert('Invite Link', inviteLink);
   };
 
   const shareLink = async () => {
+    if (!inviteLink) {
+      Alert.alert('Invite Link Unavailable', 'This game does not have a shareable invite link yet.');
+      return;
+    }
     try {
       await Share.share({message: inviteLink});
     } catch {}

@@ -19,6 +19,8 @@ function RootStack() {
           headerShown: false,
           contentStyle: { backgroundColor: colors.bg },
         }}>
+        <Stack.Screen name="invite/[token]" />
+
         <Stack.Protected guard={!isLoading && !isAuthenticated}>
           <Stack.Screen name="index" />
         </Stack.Protected>

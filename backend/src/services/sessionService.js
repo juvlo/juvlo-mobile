@@ -1,6 +1,9 @@
 import { Prisma } from '@prisma/client';
+import crypto from 'crypto';
 import { getIo } from '../socket/io.js';
 import { prisma, sessionInclude, buildSessionResponse } from '../utils/sessionHelpers.js';
+
+const createInviteLinkToken = () => crypto.randomBytes(24).toString('base64url');
 
 // Returns the single "active" session that should drive the app's in-session UI.
 // Priority order matters: an OPEN/INPROGRESS session always wins over a CLOSED one
@@ -85,6 +88,7 @@ const createSession = async (profileId, sessionData) => {
             latitude: latitude ?? null,
             longitude: longitude ?? null,
             visibility: visibility ?? 'PUBLIC',
+            inviteLinkToken: visibility === 'INVITE_ONLY' ? createInviteLinkToken() : null,
             price: price ?? 0,
             spotsAvailable,
             spotsFilled: 1,   // host occupies one spot immediately
@@ -109,7 +113,7 @@ const createSession = async (profileId, sessionData) => {
     return { status: 201, data: { message: "Session created", session } };
 };
 
-const getSessionById = async (sessionId) => {
+const getSessionById = async (sessionId, profileId = null) => {
     const session = await prisma.gameSession.findUnique({
         where: { id: sessionId },
         include: {
@@ -123,6 +127,18 @@ const getSessionById = async (sessionId) => {
 
     if (!session) {
         return { status: 404, data: { message: "Session not found" } };
+    }
+
+    if (session.visibility === 'INVITE_ONLY' && session.hostId === profileId && !session.inviteLinkToken) {
+        session.inviteLinkToken = createInviteLinkToken();
+        await prisma.gameSession.update({
+            where: { id: sessionId },
+            data: { inviteLinkToken: session.inviteLinkToken },
+        });
+    }
+
+    if (session.hostId !== profileId) {
+        session.inviteLinkToken = null;
     }
 
     return { status: 200, data: { session } };
@@ -383,6 +399,7 @@ const updateOpenSession = async (sessionId, profileId, body) => {
             ...(startTime !== undefined && { startTime: new Date(startTime) }),
             ...(price !== undefined && { price }),
             ...(visibility !== undefined && { visibility }),
+            ...(visibility === 'INVITE_ONLY' && !session.inviteLinkToken && { inviteLinkToken: createInviteLinkToken() }),
         },
         include: {
             host: { select: { id: true, userName: true } },
@@ -394,6 +411,102 @@ const updateOpenSession = async (sessionId, profileId, body) => {
     });
 
     return { status: 200, data: { message: "Session updated", session: updated } };
+};
+
+const getInviteLinkSession = async (inviteToken) => {
+    if (!inviteToken || typeof inviteToken !== 'string') {
+        return { status: 400, data: { message: "Invite token is required" } };
+    }
+
+    const session = await prisma.gameSession.findUnique({
+        where: { inviteLinkToken: inviteToken },
+        include: {
+            host: { select: { id: true, userName: true } },
+            participants: {
+                where: { status: 'JOINED' },
+                include: { profile: { select: { id: true, userName: true } } },
+            },
+        },
+    });
+
+    if (!session || session.visibility !== 'INVITE_ONLY') {
+        return { status: 404, data: { message: "Invite link not found" } };
+    }
+
+    return { status: 200, data: { session } };
+};
+
+const joinSessionByInviteLink = async (inviteToken, profileId) => {
+    if (!inviteToken || typeof inviteToken !== 'string') {
+        return { status: 400, data: { message: "Invite token is required" } };
+    }
+
+    const session = await prisma.gameSession.findUnique({
+        where: { inviteLinkToken: inviteToken },
+    });
+
+    if (!session || session.visibility !== 'INVITE_ONLY') {
+        return { status: 404, data: { message: "Invite link not found" } };
+    }
+
+    if (session.status !== 'OPEN') {
+        return { status: 409, data: { message: "This session is no longer open" } };
+    }
+
+    if (session.spotsFilled >= session.spotsAvailable) {
+        return { status: 409, data: { message: "No spots available in this session" } };
+    }
+
+    if (session.hostId === profileId) {
+        return { status: 409, data: { message: "You are already in this session as the host" } };
+    }
+
+    const active = await getActiveSession(profileId);
+    if (active) {
+        const msg = active.role === 'host'
+            ? "You must cancel your hosted session before joining another"
+            : "You must leave your current session before joining another";
+        return { status: 409, data: { message: msg } };
+    }
+
+    const existing = await prisma.sessionParticipant.findUnique({
+        where: { gameSessionId_profileId: { gameSessionId: session.id, profileId } },
+    });
+
+    if (existing) {
+        if (existing.status === 'JOINED') {
+            return { status: 409, data: { message: "You have already reserved a spot in this session" } };
+        }
+        if (existing.status === 'KICKED') {
+            return { status: 403, data: { message: "You have been removed from this session by the host" } };
+        }
+
+        const [participant] = await prisma.$transaction([
+            prisma.sessionParticipant.update({
+                where: { id: existing.id },
+                data: { status: 'JOINED', leftAt: null, paymentStatus: 'PAID', inviteId: null },
+            }),
+            prisma.gameSession.update({
+                where: { id: session.id },
+                data: { spotsFilled: { increment: 1 } },
+            }),
+        ]);
+        getIo()?.to(`session:${session.id}`).emit('participant-joined', { sessionId: session.id, profileId });
+        return { status: 200, data: { message: "Spot reserved", sessionId: session.id, participant } };
+    }
+
+    const [participant] = await prisma.$transaction([
+        prisma.sessionParticipant.create({
+            data: { gameSessionId: session.id, profileId, status: 'JOINED', paymentStatus: 'PAID' },
+        }),
+        prisma.gameSession.update({
+            where: { id: session.id },
+            data: { spotsFilled: { increment: 1 } },
+        }),
+    ]);
+
+    getIo()?.to(`session:${session.id}`).emit('participant-joined', { sessionId: session.id, profileId });
+    return { status: 201, data: { message: "Spot reserved", sessionId: session.id, participant } };
 };
 
 // Join an OPEN session. spotsFilled is incremented atomically inside a transaction
@@ -626,7 +739,9 @@ export {
     getNearbySessions,
     updateSessionStatus,
     updateOpenSession,
+    getInviteLinkSession,
     joinSession,
+    joinSessionByInviteLink,
     leaveSession,
     kickParticipant,
     transferHost,

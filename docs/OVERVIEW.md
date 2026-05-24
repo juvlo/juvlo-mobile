@@ -62,7 +62,9 @@ Add friends, see when they're online, and see when they're hosting or playing a 
 **Game Visibility**
 - Public — anyone nearby can find and join
 - Friends Only — only your friends can see and join
-- Invite Only — completely private, you choose who gets in
+- Invite Only — hidden from discovery; anyone with the private invite link can join if the game is still open and has space
+
+Invite-only links are meant for sharing outside the app. The host can send the link by text, chat, or any other channel, and the recipient does not need to be friends with the host first. The link itself is the access path, while normal capacity and session-state checks still apply.
 
 ---
 

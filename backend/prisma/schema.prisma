@@ -116,6 +116,7 @@ model GameSession {
   price          Float             @default(0)
   spotsAvailable Int
   spotsFilled    Int               @default(0)
+  inviteLinkToken String?           @unique
   startTime      DateTime
   endTime        DateTime?
   createdAt      DateTime          @default(now())
