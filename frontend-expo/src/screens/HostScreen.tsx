@@ -1,6 +1,7 @@
 import React, {useState, useEffect, useCallback} from 'react';
 import {Text, View, ScrollView, Alert} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {router} from 'expo-router';
 import {useAuth} from '../context/AuthContext';
 import ActiveSessionCard from '../components/HostScreen/ActiveSessionCard';
 import HostGameModal from '../components/HostScreen/HostGameModal';
@@ -256,6 +257,13 @@ export default function HostScreen() {
         return;
       }
       setShowModal(false);
+      const createdSessionId = json.session?.id;
+      if (visibility === 'INVITE_ONLY' && createdSessionId) {
+        resetForm();
+        fetchActiveSession();
+        router.push(`/invite-users?sessionId=${createdSessionId}`);
+        return;
+      }
       resetForm();
       Alert.alert('Game Created 🎉', `"${json.session.title}" is live! Players can find you.`);
       fetchActiveSession();

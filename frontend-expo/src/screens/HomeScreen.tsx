@@ -2,6 +2,7 @@ import React, {useState, useEffect, useCallback, useRef, useMemo} from 'react';
 import {
   Animated,
   Dimensions,
+  Alert,
   Pressable,
   ScrollView,
   Text,
@@ -16,6 +17,7 @@ import {makeStyles} from './styles/HomeScreenStyles';
 import {useAuth} from '../context/AuthContext';
 import {useLocation} from '../context/LocationContext';
 import {useActiveSession} from '../context/ActiveSessionContext';
+import {useSocket} from '../context/SocketContext';
 import FilterSheet, {DEFAULT_FILTERS, Filters, hasActiveFilters} from '../components/HomeScreen/FilterSheet';
 import GameDetailSheet, {SessionDetail} from '../components/HomeScreen/GameDetailSheet';
 import HomeActiveCard from '../components/HomeScreen/HomeActiveCard';
@@ -35,6 +37,21 @@ type Session = {
   host: {id: number; userName: string};
   participants: {profileId: number}[];
   visibility?: string;
+};
+
+type PendingInvite = {
+  id: number;
+  invitedBy: {id: number; userName: string};
+  gameSession: {
+    id: number;
+    title: string;
+    type: string;
+    location: string;
+    price: number;
+    spotsAvailable: number;
+    spotsFilled: number;
+    startTime: string;
+  };
 };
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
@@ -218,6 +235,93 @@ function GameCard({session: s, blocked, onPress}: GameCardProps) {
   );
 }
 
+function InviteCard({
+  invites,
+  responding,
+  onAccept,
+  onDecline,
+  onDeclineAll,
+}: {
+  invites: PendingInvite[];
+  responding: boolean;
+  onAccept: (inviteId: number) => void;
+  onDecline: (inviteId: number) => void;
+  onDeclineAll: () => void;
+}) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
+  const invite = invites[0];
+  if (!invite) return null;
+  const session = invite.gameSession;
+  const moreCount = invites.length - 1;
+
+  return (
+    <View style={styles.inviteCard}>
+      <View style={styles.inviteHeader}>
+        <View style={styles.inviteIconWrap}>
+          <Ionicons name="mail-unread-outline" size={18} color={c.accent} />
+        </View>
+        <View style={styles.inviteHeaderText}>
+          <Text style={styles.inviteLabel}>Invite</Text>
+          <Text style={styles.inviteTitle} numberOfLines={1}>{session.title}</Text>
+        </View>
+        {moreCount > 0 && (
+          <View style={styles.inviteCountBadge}>
+            <Text style={styles.inviteCountText}>+{moreCount}</Text>
+          </View>
+        )}
+      </View>
+
+      <View style={styles.inviteMeta}>
+        <View style={styles.inviteMetaItem}>
+          <Ionicons name="person-outline" size={13} color={c.muted} />
+          <Text style={styles.inviteMetaText}>{invite.invitedBy.userName}</Text>
+        </View>
+        <View style={styles.inviteMetaItem}>
+          <Ionicons name="calendar-outline" size={13} color={c.muted} />
+          <Text style={styles.inviteMetaText}>{formatTime(session.startTime)}</Text>
+        </View>
+      </View>
+
+      <View style={styles.inviteMeta}>
+        <View style={styles.inviteMetaItem}>
+          <Ionicons name="game-controller-outline" size={13} color={c.muted} />
+          <Text style={styles.inviteMetaText}>{session.type}</Text>
+        </View>
+        <View style={styles.inviteMetaItem}>
+          <Ionicons name="people-outline" size={13} color={c.muted} />
+          <Text style={styles.inviteMetaText}>
+            {session.spotsFilled}/{session.spotsAvailable}
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.inviteActions}>
+        <Pressable
+          style={[styles.inviteSecondaryBtn, responding && styles.inviteBtnDisabled]}
+          disabled={responding}
+          onPress={() => onDecline(invite.id)}>
+          <Text style={styles.inviteSecondaryText}>Decline</Text>
+        </Pressable>
+        {moreCount > 0 && (
+          <Pressable
+            style={[styles.inviteSecondaryBtn, responding && styles.inviteBtnDisabled]}
+            disabled={responding}
+            onPress={onDeclineAll}>
+            <Text style={styles.inviteSecondaryText}>Decline All</Text>
+          </Pressable>
+        )}
+        <Pressable
+          style={[styles.invitePrimaryBtn, responding && styles.inviteBtnDisabled]}
+          disabled={responding}
+          onPress={() => onAccept(invite.id)}>
+          <Text style={styles.invitePrimaryText}>Accept</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 // ── MapView (simulated) ──────────────────────────────────────────────────────
 
 interface MapViewProps {
@@ -377,6 +481,7 @@ export default function HomeScreen() {
   const {profile, token} = useAuth();
   const {city} = useLocation();
   const {activeSession: myActiveSession, refresh: refreshActiveSession} = useActiveSession();
+  const {socket} = useSocket();
   const isInGame = myActiveSession !== null;
   const router = useRouter();
 
@@ -409,6 +514,8 @@ export default function HomeScreen() {
   const [error, setError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
   const [mapSelectedId, setMapSelectedId] = useState<number | null>(null);
+  const [pendingInvites, setPendingInvites] = useState<PendingInvite[]>([]);
+  const [respondingInvite, setRespondingInvite] = useState(false);
 
   const debounceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -458,6 +565,22 @@ export default function HomeScreen() {
     }
   }, [apiUrl, token, debouncedSearch, filters, city]);
 
+  const fetchInvites = useCallback(async () => {
+    if (!token) {
+      setPendingInvites([]);
+      return;
+    }
+    try {
+      const res = await fetch(`${apiUrl}/api/invites`, {
+        headers: {Authorization: `Bearer ${token}`},
+      });
+      const json = await res.json();
+      setPendingInvites(res.ok ? json.invites ?? [] : []);
+    } catch {
+      setPendingInvites([]);
+    }
+  }, [apiUrl, token]);
+
   useEffect(() => {
     fetchSessions();
   }, [fetchSessions]);
@@ -465,8 +588,62 @@ export default function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       fetchSessions();
-    }, [fetchSessions]),
+      fetchInvites();
+    }, [fetchSessions, fetchInvites]),
   );
+
+  useEffect(() => {
+    if (!socket) return;
+    const onInviteReceived = () => fetchInvites();
+    socket.on('invite-received', onInviteReceived);
+    return () => {
+      socket.off('invite-received', onInviteReceived);
+    };
+  }, [socket, fetchInvites]);
+
+  const respondToInvite = async (inviteId: number, action: 'ACCEPT' | 'DECLINE') => {
+    setRespondingInvite(true);
+    try {
+      const res = await fetch(`${apiUrl}/api/invites/${inviteId}`, {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`},
+        body: JSON.stringify({action}),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        Alert.alert('Error', json?.message || 'Could not update invite');
+        return;
+      }
+      await fetchInvites();
+      await fetchSessions();
+      await refreshActiveSession();
+      if (action === 'ACCEPT') router.push('/game-detail');
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Could not update invite');
+    } finally {
+      setRespondingInvite(false);
+    }
+  };
+
+  const declineAllInvites = async () => {
+    setRespondingInvite(true);
+    try {
+      const res = await fetch(`${apiUrl}/api/invites/decline-all`, {
+        method: 'POST',
+        headers: {Authorization: `Bearer ${token}`},
+      });
+      if (!res.ok) {
+        const json = await res.json().catch(() => ({}));
+        Alert.alert('Error', json?.message || 'Could not decline invites');
+        return;
+      }
+      await fetchInvites();
+    } catch (e: any) {
+      Alert.alert('Error', e.message || 'Could not decline invites');
+    } finally {
+      setRespondingInvite(false);
+    }
+  };
 
   // ── Render ───────────────────────────────────────────────────────────────
   return (
@@ -492,6 +669,16 @@ export default function HomeScreen() {
         <HomeActiveCard
           activeSession={myActiveSession}
           onPress={handleActiveCardPress}
+        />
+      )}
+
+      {!myActiveSession && pendingInvites.length > 0 && (
+        <InviteCard
+          invites={pendingInvites}
+          responding={respondingInvite}
+          onAccept={(inviteId) => respondToInvite(inviteId, 'ACCEPT')}
+          onDecline={(inviteId) => respondToInvite(inviteId, 'DECLINE')}
+          onDeclineAll={declineAllInvites}
         />
       )}
 

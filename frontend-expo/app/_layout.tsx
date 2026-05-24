@@ -5,6 +5,7 @@ import { useFonts, FredokaOne_400Regular } from '@expo-google-fonts/fredoka-one'
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { LocationProvider } from '../src/context/LocationContext';
 import { ActiveSessionProvider } from '../src/context/ActiveSessionContext';
+import { SocketProvider } from '../src/context/SocketContext';
 import { colors } from '../src/theme';
 
 function RootStack() {
@@ -28,6 +29,7 @@ function RootStack() {
           <Stack.Screen name="friend-profile" />
           <Stack.Screen name="game-detail" />
           <Stack.Screen name="game-over" />
+          <Stack.Screen name="invite-users" />
           <Stack.Screen name="log-result" />
           <Stack.Screen name="result-status" />
         </Stack.Protected>
@@ -43,11 +45,13 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      <ActiveSessionProvider>
-        <LocationProvider>
-          <RootStack />
-        </LocationProvider>
-      </ActiveSessionProvider>
+      <SocketProvider>
+        <ActiveSessionProvider>
+          <LocationProvider>
+            <RootStack />
+          </LocationProvider>
+        </ActiveSessionProvider>
+      </SocketProvider>
     </AuthProvider>
   );
 }

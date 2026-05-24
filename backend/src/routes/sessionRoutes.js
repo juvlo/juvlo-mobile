@@ -15,6 +15,7 @@ import {
     logResult,
     confirmResult,
 } from '../controllers/SessionController.js';
+import { sendSessionInvites } from '../controllers/InviteController.js';
 
 // All routes below are mounted at /api/sessions and protected by jwtAuthFilter (see server.js)
 
@@ -25,6 +26,7 @@ sessionRouter.get("/:id", getSessionById);            // single session detail
 sessionRouter.patch("/:id/status", updateSessionStatus); // host advances state machine
 sessionRouter.put("/:id", updateOpenSession);         // host edits an OPEN session
 sessionRouter.post("/:id/join", joinSession);                          // player joins a session
+sessionRouter.post("/:id/invites", sendSessionInvites);                 // host invites friends
 sessionRouter.post("/:id/leave", leaveSession);                        // player leaves a session
 sessionRouter.patch("/:id/participants/:pid/kick", kickParticipant);   // host kicks a participant
 sessionRouter.patch("/:id/transfer-host", transferHost);               // host transfers host role

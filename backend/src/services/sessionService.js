@@ -419,6 +419,10 @@ const joinSession = async (sessionId, profileId) => {
         return { status: 409, data: { message: "You are already in this session as the host" } };
     }
 
+    if (session.visibility === 'INVITE_ONLY') {
+        return { status: 403, data: { message: "Invite-only sessions must be joined from an invite" } };
+    }
+
     const active = await getActiveSession(profileId);
     if (active) {
         const msg = active.role === 'host'

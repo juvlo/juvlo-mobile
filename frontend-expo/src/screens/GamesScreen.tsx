@@ -193,6 +193,13 @@ export default function GamesScreen() {
         return;
       }
       setShowModal(false);
+      const createdSessionId = json.session?.id;
+      if (visibility === 'INVITE_ONLY' && createdSessionId) {
+        resetForm();
+        refresh();
+        router.push(`/invite-users?sessionId=${createdSessionId}`);
+        return;
+      }
       resetForm();
       Alert.alert('Game Created 🎉', `"${json.session.title}" is live!`);
       refresh();
