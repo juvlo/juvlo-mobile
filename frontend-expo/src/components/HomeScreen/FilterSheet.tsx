@@ -112,6 +112,10 @@ function makeStyles(c: ReturnType<typeof useColors>) {
       borderRadius: radii.md,
       paddingHorizontal: 12,
     },
+    locationInputWrapActive: {
+      borderColor: c.accent,
+      backgroundColor: c.surface,
+    },
     locationIcon: {marginRight: 6},
     locationInput: {
       flex: 1,
@@ -120,7 +124,19 @@ function makeStyles(c: ReturnType<typeof useColors>) {
       fontSize: fontSizes.body,
       color: c.text,
     },
-    locationAction: {paddingLeft: 6},
+    locationAction: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    locationActionPressed: {
+      backgroundColor: c.surface2,
+    },
     chipRow: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm},
     chip: {
       borderWidth: 1.5,
@@ -334,10 +350,11 @@ export default function FilterSheet({visible, filters, onClose, onApply}: Filter
   const [activePicker, setActivePicker] = useState<ActivePicker>(null);
   const [pickerMode, setPickerMode] = useState<DatePickerMode>('date');
   const [visOpen, setVisOpen] = useState(false);
+  const [locationFocused, setLocationFocused] = useState(false);
 
   useEffect(() => {
     if (visible) {
-      setLocal({...filters, locationLabel: filters.locationLabel || city || ''});
+      setLocal(filters);
       slideAnim.setValue(SCREEN_HEIGHT);
       overlayAnim.setValue(0);
       Animated.parallel([
@@ -361,7 +378,7 @@ export default function FilterSheet({visible, filters, onClose, onApply}: Filter
     ]).start(() => onApply(local));
   };
 
-  const reset = () => setLocal({...DEFAULT_FILTERS, locationLabel: city || ''});
+  const reset = () => setLocal(DEFAULT_FILTERS);
 
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) =>
     setLocal((prev) => ({...prev, [key]: value}));
@@ -429,7 +446,7 @@ export default function FilterSheet({visible, filters, onClose, onApply}: Filter
             {/* Location */}
             <View style={s.section}>
               <Text style={s.sectionLabel}>Location</Text>
-              <View style={s.locationInputWrap}>
+              <View style={[s.locationInputWrap, locationFocused && s.locationInputWrapActive]}>
                 <Ionicons
                   name="location-outline"
                   size={16}
@@ -442,11 +459,16 @@ export default function FilterSheet({visible, filters, onClose, onApply}: Filter
                   placeholderTextColor={c.muted}
                   value={local.locationLabel}
                   onChangeText={(v) => set('locationLabel', v)}
+                  onFocus={() => setLocationFocused(true)}
+                  onBlur={() => setLocationFocused(false)}
                   returnKeyType="done"
                 />
                 {local.locationLabel.trim().length > 0 && (
-                  <Pressable hitSlop={8} style={s.locationAction} onPress={() => set('locationLabel', city || '')}>
-                    <Ionicons name="close-circle" size={16} color={c.muted} />
+                  <Pressable
+                    hitSlop={8}
+                    style={({pressed}) => [s.locationAction, pressed && s.locationActionPressed]}
+                    onPress={() => set('locationLabel', '')}>
+                    <Ionicons name="close" size={16} color={c.muted} />
                   </Pressable>
                 )}
               </View>
