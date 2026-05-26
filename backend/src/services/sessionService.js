@@ -145,7 +145,7 @@ const getSessionById = async (sessionId, profileId = null) => {
 };
 
 // Raw SQL is used here because Prisma's typed query builder can't express
-// ts_rank ordering or the full-text search index (title_tsv) without $queryRaw.
+// ts_rank ordering for full-text search without $queryRaw.
 // All user-supplied values are passed as parameterised Prisma.sql bindings —
 // never string-concatenated — so injection is not possible.
 const getNearbySessions = async (profileId, filters) => {
@@ -194,6 +194,12 @@ const getNearbySessions = async (profileId, filters) => {
     let rankOrder = Prisma.sql``;
 
     if (search?.trim()) {
+        const searchVector = Prisma.sql`
+            to_tsvector(
+                'english',
+                coalesce(gs.title, '') || ' ' || coalesce(gs.type, '') || ' ' || coalesce(gs.location, '')
+            )
+        `;
         // websearch_to_tsquery parses the sentence into lexemes + operators e.g. 'chess' & 'cafe'
         // regexp_replace strips the surrounding quotes and appends :* to each lexeme for prefix matching
         // to_tsquery receives e.g. chess:* & cafe:*
@@ -207,8 +213,8 @@ const getNearbySessions = async (profileId, filters) => {
                 )
             )
         `;
-        conditions.push(Prisma.sql`gs.title_tsv @@ ${tsquery}`);
-        rankOrder = Prisma.sql`ts_rank(gs.title_tsv, ${tsquery}) DESC,`;
+        conditions.push(Prisma.sql`${searchVector} @@ ${tsquery}`);
+        rankOrder = Prisma.sql`ts_rank(${searchVector}, ${tsquery}) DESC,`;
     }
 
     if (type) {
