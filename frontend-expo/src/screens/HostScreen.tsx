@@ -11,6 +11,8 @@ import EmptyState from '../components/HostScreen/EmptyState';
 import {colors} from '../theme';
 import {styles} from './styles/HostScreenStyles';
 
+const MIN_SKELETON_LOADING_MS = 1500;
+
 type Visibility = 'PUBLIC' | 'FRIENDS_ONLY' | 'INVITE_ONLY';
 
 type ActiveSessionData = {
@@ -97,7 +99,7 @@ export default function HostScreen() {
       setError(e.message || 'Unknown fetch error');
     } finally {
       const elapsed = Date.now() - fetchStart;
-      const remaining = Math.max(0, 2500 - elapsed);
+      const remaining = Math.max(0, MIN_SKELETON_LOADING_MS - elapsed);
       setTimeout(() => setLoading(false), remaining);
     }
   }, [apiUrl, token]);

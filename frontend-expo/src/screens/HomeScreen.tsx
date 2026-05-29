@@ -22,6 +22,8 @@ import FilterSheet, {DEFAULT_FILTERS, Filters, hasActiveFilters} from '../compon
 import GameDetailSheet, {SessionDetail} from '../components/HomeScreen/GameDetailSheet';
 import HomeActiveCard from '../components/HomeScreen/HomeActiveCard';
 
+const MIN_SKELETON_LOADING_MS = 1500;
+
 // ── Types ────────────────────────────────────────────────────────────────────
 
 type Session = {
@@ -534,7 +536,7 @@ export default function HomeScreen() {
     } finally {
       if (!signal.aborted) {
         const elapsed = Date.now() - fetchStart;
-        const remaining = Math.max(0, 2500 - elapsed);
+        const remaining = Math.max(0, MIN_SKELETON_LOADING_MS - elapsed);
         setTimeout(() => setLoading(false), remaining);
       }
     }

@@ -4,7 +4,7 @@ Features and infrastructure that are intentionally deferred during Phase 1 devel
 
 ---
 
-## 1. Payments — Stripe Integration
+## 1. Payments -- Stripe Integration
 
 **Current state:** Entry fees are stored in the database and displayed in the UI, but no real charge is ever made. The `paymentStatus` field on `SessionParticipant` defaults to `PENDING` and is never updated.
 
@@ -22,17 +22,6 @@ Features and infrastructure that are intentionally deferred during Phase 1 devel
 
 ---
 
-## 2. OAuth — Google & Apple Sign-In
-
-**Current state:** Auth screen has Google and Apple buttons but they navigate nowhere. Backend routes `POST /api/auth/login/google`, `login/apple`, `register/google`, `register/apple` exist but are stubs.
-
-**What needs to be built:**
-- Frontend: `expo-auth-session` (or `@react-native-google-signin/google-signin`) for Google, `expo-apple-authentication` for Apple
-- Backend: exchange ID token for profile data, create Account + Profile if new user, return JWT
-- Handle edge case: user signs up with email, later tries OAuth with same email → merge accounts
-
----
-
 ## 3. Push Notifications
 
 **Current state:** All real-time alerts are delivered via WebSocket only. Users who have the app closed or backgrounded miss all events.
@@ -45,13 +34,13 @@ Features and infrastructure that are intentionally deferred during Phase 1 devel
   - Game about to start (reminder)
   - Winner logged (when app is backgrounded)
   - Result confirmed / disputed
-- Notification tap → deep link into the correct screen
+- Notification tap -> deep link into the correct screen
 
-**Note:** In-app alerts (the current `Alert.alert` calls in `ActiveSessionContext`) stay as-is. Push is additive — it fires only when the socket is not live (i.e. user has no active session, so no socket connection).
+**Note:** In-app alerts (the current `Alert.alert` calls in `ActiveSessionContext`) stay as-is. Push is additive -- it fires only when the socket is not live (i.e. user has no active session, so no socket connection).
 
 ---
 
-## 4. Redis — Active User / Session Store
+## 4. Redis -- Active User / Session Store
 
 **Current state:** Session state is read directly from PostgreSQL on every `GET /api/sessions/active` call. There is no caching layer.
 
@@ -74,7 +63,7 @@ Features and infrastructure that are intentionally deferred during Phase 1 devel
 - The extend-date flow requires a `PUT /api/sessions/:id` call updating `startTime` to a future value
 
 **Why in-memory timers (`setTimeout`) are not the right solution here:**
-- They don't survive server restarts — any scheduled auto-cancel is silently lost
+- They don't survive server restarts -- any scheduled auto-cancel is silently lost
 - Node.js `setTimeout` drifts under load and can't be distributed across multiple server instances
 - The correct implementation requires a **persistent job queue** (e.g. BullMQ + Redis, or a PostgreSQL-backed scheduler like `pg-boss`) so jobs survive restarts and scale horizontally
 
@@ -84,28 +73,13 @@ Features and infrastructure that are intentionally deferred during Phase 1 devel
 
 ## 5b. Session End-Time Notification
 
-**Current state:** `endTime` is not enforced. PHASE_1.md specifies "Host is notified when the session end time is reached — options: End Game or Continue" but this is not implemented.
+**Current state:** `endTime` is not enforced. PHASE_1.md specifies "Host is notified when the session end time is reached -- options: End Game or Continue" but this is not implemented.
 
 **What needs to be built:**
-- Same persistent job queue as #5 — emit `session-time-reached` to `user:{hostProfileId}` when `endTime` is reached
+- Same persistent job queue as #5 -- emit `session-time-reached` to `user:{hostProfileId}` when `endTime` is reached
 - Frontend: `ActiveSessionContext` listens and shows a host-only Alert with "End Game" / "Continue" options
 
-**Dependency:** Same as gap #5 — implement together.
-
----
-
-## 6. GameInvite Flow (INVITE_ONLY sessions)
-
-**Current state:** `visibility: INVITE_ONLY` is stored and surfaced in the UI, but there is no invite send/receive/accept/decline flow. `INVITE_ONLY` sessions are effectively unjoinable.
-
-**What needs to be built:**
-- Backend: `POST /api/sessions/:id/invite` — host sends invite to a friend profile
-- Backend: `PATCH /api/invites/:id` — invited player accepts or declines
-- Socket event when invite is received (or push notification)
-- Frontend: invite UI in the host game screen (friend picker)
-- Frontend: incoming invite card in Friends or Home screen
-
-**Schema already supports it:** `GameInvite` entity with `status: ENUM(PENDING, ACCEPTED, DECLINED)` is fully defined.
+**Dependency:** Same as gap #5 -- implement together.
 
 ---
 
@@ -114,12 +88,12 @@ Features and infrastructure that are intentionally deferred during Phase 1 devel
 **Current state:** Stats (`wins`, `gamesPlayed`, `winRate`, `bestStreak`, `currentStreak`) are computed and stored on `Profile` when a result is finalized. The Ranks tab exists in the nav but shows placeholder UI.
 
 **What needs to be built:**
-- Backend: `GET /api/leaderboard/global` — top N profiles by wins or win rate
-- Backend: `GET /api/leaderboard/friends` — same but filtered to the caller's friend list
-- Backend: `GET /api/leaderboard/game-type/:type` — per-game-type leaders
+- Backend: `GET /api/leaderboard/global` -- top N profiles by wins or win rate
+- Backend: `GET /api/leaderboard/friends` -- same but filtered to the caller's friend list
+- Backend: `GET /api/leaderboard/game-type/:type` -- per-game-type leaders
 - Frontend: Ranks screen with podium, scrollable list, filter tabs
 
-**Note:** The `rank` field on `Profile` is deferred — ranks are computed at query time from the leaderboard endpoint, not pre-stored.
+**Note:** The `rank` field on `Profile` is deferred -- ranks are computed at query time from the leaderboard endpoint, not pre-stored.
 
 ---
 
@@ -128,7 +102,7 @@ Features and infrastructure that are intentionally deferred during Phase 1 devel
 **Current state:** Profile screen shows stats but no game history list.
 
 **What needs to be built:**
-- Backend: `GET /api/profiles/:id/games` — paginated list of `PlayerGameRecord` joined with `GameSession` (title, type, result, date)
+- Backend: `GET /api/profiles/:id/games` -- paginated list of `PlayerGameRecord` joined with `GameSession` (title, type, result, date)
 - Frontend: scrollable list in the Profile screen
 
 ---
@@ -154,7 +128,7 @@ Features and infrastructure that are intentionally deferred during Phase 1 devel
 - `priceDest: TO_VENUE` payment routing
 - Venue leaderboard
 
-**Dependency:** Requires Stripe Connect with venue payout accounts — largest scope item on this list.
+**Dependency:** Requires Stripe Connect with venue payout accounts -- largest scope item on this list.
 
 ---
 

@@ -1,4 +1,4 @@
-import React, {useCallback, useEffect, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -15,16 +15,30 @@ import {
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import Svg, {Path} from 'react-native-svg';
+import Constants, {ExecutionEnvironment} from 'expo-constants';
 import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
 import * as SecureStore from 'expo-secure-store';
 import {useLocalSearchParams, useRouter} from 'expo-router';
 import {styles, lightTheme, darkTheme, ORANGE} from './styles/AuthScreenStyles';
 import {useAuth} from '../context/AuthContext';
 
+WebBrowser.maybeCompleteAuthSession();
+
 type AuthMode = 'login' | 'signup';
 type OAuthProvider = 'google' | 'apple';
 const OAUTH_PROVIDER_KEY = 'pending_oauth_provider';
 const OAUTH_REDIRECT_KEY = 'pending_oauth_redirect';
+
+const makeOAuthRedirectUri = () => {
+  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient && Constants.linkingUri) {
+    const base = Constants.linkingUri.replace(/\/+$/, '');
+    const expoBase = base.includes('/--') ? base : `${base}/--`;
+    return `${expoBase}/auth/callback`;
+  }
+
+  return Linking.createURL('/auth/callback', {isTripleSlashed: true});
+};
 
 export default function AuthScreen() {
   const {login} = useAuth();
@@ -44,6 +58,7 @@ export default function AuthScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [oauthProvider, setOauthProvider] = useState<OAuthProvider | null>(null);
   const [focusedField, setFocusedField] = useState<string | null>(null);
+  const completingOAuthRef = useRef(false);
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
   const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 
@@ -69,6 +84,14 @@ export default function AuthScreen() {
 
   const finishSupabaseOAuth = useCallback(async (url: string) => {
     const params = getOAuthParams(url);
+    const hasOAuthResponse = params.has('access_token') || params.has('error') || params.has('error_description');
+
+    if (!hasOAuthResponse || completingOAuthRef.current) {
+      return;
+    }
+
+    completingOAuthRef.current = true;
+
     const error = params.get('error_description') || params.get('error');
     const accessToken = params.get('access_token');
     const storedProvider = await SecureStore.getItemAsync(OAUTH_PROVIDER_KEY);
@@ -79,11 +102,13 @@ export default function AuthScreen() {
       await SecureStore.deleteItemAsync(OAUTH_REDIRECT_KEY);
       setOauthProvider(null);
       setIsLoading(false);
+      completingOAuthRef.current = false;
       Alert.alert('OAuth Error', error);
       return;
     }
 
     if (!accessToken || !provider) {
+      completingOAuthRef.current = false;
       return;
     }
 
@@ -109,6 +134,7 @@ export default function AuthScreen() {
       await SecureStore.deleteItemAsync(OAUTH_REDIRECT_KEY);
       setOauthProvider(null);
       setIsLoading(false);
+      completingOAuthRef.current = false;
     }
   }, [apiUrl, login, nextPath, oauthProvider, router]);
 
@@ -174,16 +200,21 @@ export default function AuthScreen() {
     await SecureStore.setItemAsync(OAUTH_PROVIDER_KEY, provider);
     await SecureStore.setItemAsync(OAUTH_REDIRECT_KEY, nextPath);
 
-    const redirectTo = Linking.createURL('auth/callback');
+    const redirectTo = makeOAuthRedirectUri();
     const authUrl = `${supabaseUrl.replace(/\/$/, '')}/auth/v1/authorize?provider=${provider}&redirect_to=${encodeURIComponent(redirectTo)}`;
 
     try {
-      const supported = await Linking.canOpenURL(authUrl);
-      if (!supported) {
-        throw new Error('OAuth URL cannot be opened');
+      const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectTo);
+
+      if (result.type === 'success') {
+        await finishSupabaseOAuth(result.url);
+        return;
       }
 
-      await Linking.openURL(authUrl);
+      await SecureStore.deleteItemAsync(OAUTH_PROVIDER_KEY);
+      await SecureStore.deleteItemAsync(OAUTH_REDIRECT_KEY);
+      setOauthProvider(null);
+      setIsLoading(false);
     } catch {
       await SecureStore.deleteItemAsync(OAUTH_PROVIDER_KEY);
       await SecureStore.deleteItemAsync(OAUTH_REDIRECT_KEY);
@@ -195,10 +226,6 @@ export default function AuthScreen() {
 
   const handleGoogleAuth = () => {
     handleSupabaseOAuth('google');
-  };
-
-  const handleAppleAuth = () => {
-    handleSupabaseOAuth('apple');
   };
 
   const resetForm = () => {
@@ -354,24 +381,6 @@ export default function AuthScreen() {
             <Text style={[styles.dividerText, {color: c.muted}]}>OR</Text>
             <View style={[styles.dividerLine, {backgroundColor: c.divider}]} />
           </View>
-
-          {/* Apple (iOS only) */}
-          {Platform.OS === 'ios' && (
-            <Pressable
-              style={({pressed}) => [
-                styles.oauthBtn,
-                styles.oauthBtnAppleShadow,
-                {backgroundColor: c.appleBtn},
-                pressed && styles.oauthBtnPressed,
-              ]}
-              onPress={handleAppleAuth}
-              disabled={isLoading}>
-              <Svg width={20} height={20} viewBox="0 0 24 24" fill={c.appleText}>
-                <Path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.62-1.496 3.6-2.998 1.14-1.675 1.606-3.296 1.624-3.376-.039-.013-3.156-1.213-3.181-4.825-.026-3.041 2.484-4.52 2.597-4.59-1.425-2.083-3.626-2.368-4.41-2.42-1.924-.22-3.79 1.146-4.515 1.146zM15.116 4.341c.828-1.002 1.385-2.396 1.233-3.784-1.183.047-2.639.785-3.493 1.812-.767.906-1.405 2.333-1.225 3.693 1.317.102 2.656-.723 3.485-1.721z" />
-              </Svg>
-              <Text style={[styles.oauthLabel, {color: c.appleText}]}>Continue with Apple</Text>
-            </Pressable>
-          )}
 
           {/* Google */}
           <Pressable
