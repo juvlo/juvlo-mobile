@@ -44,6 +44,7 @@ export type ActiveSessionData = {
     startTime: string;
     price: number;
     visibility: 'PUBLIC' | 'FRIENDS_ONLY' | 'INVITE_ONLY';
+    inviteLinkToken?: string | null;
     host: {id: number; userName: string};
     participants: {id: number; profile: {id: number; userName: string}}[];
     gameResult: GameResult | null;

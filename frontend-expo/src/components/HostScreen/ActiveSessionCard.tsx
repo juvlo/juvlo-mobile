@@ -4,90 +4,83 @@ import {Ionicons} from '@expo/vector-icons';
 import {useColors} from '../../theme';
 import {makeStyles} from '../../screens/styles/HostScreenStyles';
 import {ActiveSessionData} from '../../context/ActiveSessionContext';
+import {useAuth} from '../../context/AuthContext';
 
 interface ActiveSessionCardProps {
   activeSession: ActiveSessionData;
   onPress?: () => void;
 }
 
-export default function ActiveSessionCard({
-  activeSession,
-  onPress,
-}: ActiveSessionCardProps) {
+function getInitial(name: string) {
+  return name.trim()[0]?.toUpperCase() ?? '?';
+}
+
+function getStatusLabel(status: string) {
+  if (status === 'INPROGRESS') return 'IN PROGRESS';
+  return status;
+}
+
+export default function ActiveSessionCard({activeSession, onPress}: ActiveSessionCardProps) {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
+  const {profile} = useAuth();
 
   if (!activeSession) return null;
-  const {role, session} = activeSession;
-  const isOpen = session.status === 'OPEN';
-  const isInProgress = session.status === 'INPROGRESS';
-  const isClosed = session.status === 'CLOSED';
 
-  const statusLabel = isInProgress ? 'IN PROGRESS' : isClosed ? 'GAME OVER' : 'OPEN';
-  const badgeStyle = isInProgress ? styles.statusBadge : isClosed ? styles.statusBadgeRed : styles.statusBadgeAmber;
-  const dotStyle = isInProgress ? styles.pulseDot : isClosed ? styles.pulseDotRed : styles.pulseDotAmber;
-  const textStyle = isInProgress ? styles.statusText : isClosed ? styles.statusTextRed : styles.statusTextAmber;
-
-  // Build participant initials for the avatar stack
-  const participants = session.participants.slice(0, 4);
-
-  const footerHint = isInProgress
-    ? (role === 'host' ? 'Tap to manage' : 'Tap to view game')
-    : isClosed
-      ? 'Tap to see results'
-      : 'Wait for your turn...';
+  const {session} = activeSession;
+  const players = [
+    {id: `host-${session.host.id}`, name: session.host.userName, isCurrentUser: session.host.id === profile?.id},
+    ...session.participants.map(player => ({
+      id: `player-${player.id}`,
+      name: player.profile.userName,
+      isCurrentUser: player.profile.id === profile?.id,
+    })),
+  ].slice(0, 3);
 
   return (
     <View style={styles.activeSection}>
       <Pressable
         style={({pressed}) => [styles.activeCard, pressed && styles.activeCardPressed]}
         onPress={onPress}>
+        <View style={styles.activeCardRail} />
 
-        {/* Orange left accent bar */}
-        <View style={styles.leftBar} />
+        <View style={styles.activeGameHeader}>
+          <View style={styles.activeGameCopy}>
+            <View style={styles.activeStatusBadge}>
+              <View style={styles.activeStatusDot} />
+              <Text style={styles.activeStatusText}>{getStatusLabel(session.status)}</Text>
+            </View>
 
-        <View style={styles.activeCardInner}>
-          {/* Header row: status + play icon */}
-          <View style={styles.activeCardHeaderRow}>
-            <View style={styles.activeCardLeft}>
-              {/* Status badge */}
-              <View style={badgeStyle}>
-                <View style={dotStyle} />
-                <Text style={textStyle}>{statusLabel}</Text>
-              </View>
-              <Text style={styles.activeCardTitle} numberOfLines={1}>
-                {session.title}
-              </Text>
-              <Text style={styles.activeCardLocation} numberOfLines={1}>
-                {session.location}
-              </Text>
-            </View>
-            <View style={styles.playIconWrap}>
-              <Ionicons
-                name="play"
-                size={20}
-                color={c.accent}
-              />
-            </View>
-          </View>
-
-          {/* Footer: participant avatars + hint */}
-          <View style={styles.activeCardFooter}>
-            <View style={styles.avatarStack}>
-              {participants.map((p, i) => (
-                <View
-                  key={p.profile.id}
-                  style={[styles.stackAvatar, {marginLeft: i > 0 ? -10 : 0}]}>
-                  <Text style={styles.stackAvatarText}>
-                    {p.profile.userName[0]?.toUpperCase() ?? '?'}
-                  </Text>
-                </View>
-              ))}
-            </View>
-            <Text style={[styles.footerHint, isOpen && styles.footerHintMuted]}>
-              {footerHint}
+            <Text style={styles.activeGameTitle} numberOfLines={1}>
+              {session.title}
+            </Text>
+            <Text style={styles.activeGameLocation} numberOfLines={1}>
+              {session.location}
             </Text>
           </View>
+
+          <View style={styles.activePlayIconBox}>
+            <Ionicons name="play" size={20} color={c.accent} />
+          </View>
+        </View>
+
+        <View style={styles.activeGameFooter}>
+          <View style={styles.activeAvatarStack}>
+            {players.map((player, index) => (
+              <View
+                key={player.id}
+                style={[
+                  styles.activeAvatar,
+                  index > 0 && styles.activeAvatarOverlap,
+                  player.isCurrentUser && styles.activeAvatarCurrent,
+                ]}>
+                <Text style={styles.activeAvatarText}>{getInitial(player.name)}</Text>
+              </View>
+            ))}
+          </View>
+          <Text style={styles.activeTurnText} numberOfLines={1}>
+            Wait for your turn...
+          </Text>
         </View>
       </Pressable>
     </View>

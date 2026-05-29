@@ -9,7 +9,8 @@ import {
   Modal,
   Animated,
   Dimensions,
-  KeyboardAvoidingView,
+  Keyboard,
+  LayoutAnimation,
   Platform,
 } from 'react-native';
 import {BlurView} from 'expo-blur';
@@ -23,6 +24,8 @@ import * as Location from 'expo-location';
 import {useColorScheme} from 'react-native';
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
+const KEYBOARD_SHEET_TOP_GAP = 72;
+const MIN_KEYBOARD_SHEET_HEIGHT = SCREEN_HEIGHT * 0.48;
 
 type Visibility = 'PUBLIC' | 'FRIENDS_ONLY' | 'INVITE_ONLY';
 
@@ -98,6 +101,21 @@ export default function HostGameModal({
   const confirmedRef = useRef(false);
   const {coords} = useLocation();
   const [placesError, setPlacesError] = useState<string | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [scrollAreaHeight, setScrollAreaHeight] = useState(0);
+  const [scrollContentHeight, setScrollContentHeight] = useState(0);
+  const [scrollOffset, setScrollOffset] = useState(0);
+
+  const keyboardSheetMaxHeight = Math.max(
+    MIN_KEYBOARD_SHEET_HEIGHT,
+    SCREEN_HEIGHT - keyboardHeight - KEYBOARD_SHEET_TOP_GAP,
+  );
+  const sheetMaxHeight = keyboardHeight > 0
+    ? Math.min(SCREEN_HEIGHT * 0.9, keyboardSheetMaxHeight)
+    : SCREEN_HEIGHT * 0.9;
+  const sheetContentScrollable = scrollContentHeight > scrollAreaHeight + 8;
+  const sheetScrolledToBottom = scrollOffset + scrollAreaHeight >= scrollContentHeight - 24;
+  const showSheetScrollIndicator = sheetContentScrollable && !sheetScrolledToBottom;
 
   useEffect(() => {
     if (showModal && location) {
@@ -112,6 +130,24 @@ export default function HostGameModal({
   useEffect(() => {
     if (showModal) openModal();
   }, [showModal]);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (event) => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setKeyboardHeight(event.endCoordinates.height);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const openModal = () => {
     slideAnim.setValue(SCREEN_HEIGHT);
@@ -131,9 +167,7 @@ export default function HostGameModal({
 
   return (
     <Modal visible={showModal} transparent animationType="none" statusBarTranslucent>
-      <KeyboardAvoidingView
-        style={styles.modalContainer}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={styles.modalContainer}>
 
         {/* Blurred overlay */}
         <Animated.View style={[styles.overlay, {opacity: overlayAnim}]}>
@@ -143,20 +177,38 @@ export default function HostGameModal({
         </Animated.View>
 
         {/* Sliding sheet */}
-        <Animated.View style={[styles.sheet, {transform: [{translateY: slideAnim}]}]}>
+        <Animated.View
+          style={[
+            styles.sheet,
+            {
+              maxHeight: sheetMaxHeight,
+              marginBottom: keyboardHeight,
+              transform: [{translateY: slideAnim}],
+            },
+          ]}>
           <View style={styles.handleRow}>
             <View style={styles.handle} />
           </View>
 
-          <FlatList
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={styles.sheetScroll}
-            bounces={false}
-            data={[]}
-            renderItem={null}
-            ListHeaderComponent={
-              <>
+          <View
+            style={styles.sheetScrollArea}
+            onLayout={(event) => setScrollAreaHeight(event.nativeEvent.layout.height)}>
+            <FlatList
+              showsVerticalScrollIndicator={sheetContentScrollable}
+              persistentScrollbar={sheetContentScrollable}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="interactive"
+              removeClippedSubviews={false}
+              contentContainerStyle={styles.sheetScroll}
+              bounces
+              decelerationRate="normal"
+              scrollEventThrottle={16}
+              onContentSizeChange={(_, height) => setScrollContentHeight(height)}
+              onScroll={(event) => setScrollOffset(event.nativeEvent.contentOffset.y)}
+              data={[]}
+              renderItem={null}
+              ListHeaderComponent={
+                <>
                 <Text style={styles.sheetTitle}>
                   {isEditMode ? 'Edit Game' : 'Host a Game'}
                 </Text>
@@ -165,7 +217,7 @@ export default function HostGameModal({
                 </Text>
 
                 {/* Title */}
-                <View style={styles.inputGroup}>
+                <View style={[styles.inputGroup, showDatePicker && styles.datePickerInputGroupOpen]}>
                   <Text style={styles.inputLabel}>Game Title</Text>
                   <TextInput
                     style={[styles.textInput, focusedField === 'title' && styles.textInputFocused]}
@@ -208,7 +260,7 @@ export default function HostGameModal({
                 </View>
 
                 {/* Location */}
-                <View style={styles.inputGroup}>
+                <View style={[styles.inputGroup, styles.locationInputGroup]}>
                   <View style={styles.locationLabelRow}>
                     <Text style={styles.inputLabel}>Location</Text>
                     {coords && (
@@ -310,6 +362,7 @@ export default function HostGameModal({
                   <Pressable
                     style={[styles.datePickerBtn, startTime && styles.datePickerBtnSelected]}
                     onPress={() => {
+                      Keyboard.dismiss();
                       setDatePickerMode('date');
                       setShowDatePicker(true);
                     }}>
@@ -342,6 +395,30 @@ export default function HostGameModal({
 
                   {showDatePicker && (
                     <View style={styles.datePickerWrap}>
+                      <View style={styles.datePickerModeTabs}>
+                        {(['date', 'time'] as const).map((mode) => (
+                          <Pressable
+                            key={mode}
+                            style={[
+                              styles.datePickerModeTab,
+                              datePickerMode === mode && styles.datePickerModeTabActive,
+                            ]}
+                            onPress={() => setDatePickerMode(mode)}>
+                            <Ionicons
+                              name={mode === 'date' ? 'calendar-outline' : 'time-outline'}
+                              size={15}
+                              color={datePickerMode === mode ? c.accent : c.muted}
+                            />
+                            <Text
+                              style={[
+                                styles.datePickerModeTabText,
+                                datePickerMode === mode && styles.datePickerModeTabTextActive,
+                              ]}>
+                              {mode === 'date' ? 'Edit Date' : 'Edit Time'}
+                            </Text>
+                          </Pressable>
+                        ))}
+                      </View>
                       <DateTimePicker
                         value={startTime || new Date()}
                         mode={datePickerMode}
@@ -361,7 +438,6 @@ export default function HostGameModal({
                                 merged.setHours(startTime.getHours(), startTime.getMinutes());
                               }
                               setStartTime(merged);
-                              if (Platform.OS === 'android') setDatePickerMode('time');
                             } else {
                               const merged = new Date(startTime || date);
                               merged.setHours(date.getHours(), date.getMinutes());
@@ -373,20 +449,9 @@ export default function HostGameModal({
                       />
                       {Platform.OS === 'ios' && (
                         <View style={styles.datePickerActions}>
-                          <Pressable
-                            style={styles.datePickerModeBtn}
-                            onPress={() =>
-                              setDatePickerMode(datePickerMode === 'date' ? 'time' : 'date')
-                            }>
-                            <Ionicons
-                              name={datePickerMode === 'date' ? 'time-outline' : 'calendar-outline'}
-                              size={16}
-                              color={c.accent}
-                            />
-                            <Text style={styles.datePickerModeBtnText}>
-                              {datePickerMode === 'date' ? 'Pick Time' : 'Pick Date'}
-                            </Text>
-                          </Pressable>
+                          <Text style={styles.datePickerModeHint}>
+                            {datePickerMode === 'date' ? 'Editing date' : 'Editing time'}
+                          </Text>
                           <Pressable
                             style={styles.datePickerDoneBtn}
                             onPress={() => setShowDatePicker(false)}>
@@ -467,11 +532,17 @@ export default function HostGameModal({
                 <Pressable style={styles.cancelBtn} onPress={closeModal}>
                   <Text style={styles.cancelBtnText}>Cancel</Text>
                 </Pressable>
-              </>
-            }
-          />
+                </>
+              }
+            />
+            {showSheetScrollIndicator && (
+              <View pointerEvents="none" style={styles.sheetScrollIndicator}>
+                <Ionicons name="chevron-down" size={18} color={c.accent} />
+              </View>
+            )}
+          </View>
         </Animated.View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

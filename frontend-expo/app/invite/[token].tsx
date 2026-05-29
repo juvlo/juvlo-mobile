@@ -25,6 +25,7 @@ type InviteSession = {
   spotsFilled: number;
   startTime: string;
   status: 'OPEN' | 'INPROGRESS' | 'CANCELLED' | 'CLOSED';
+  visibility: 'PUBLIC' | 'FRIENDS_ONLY' | 'INVITE_ONLY';
   host: {id: number; userName: string};
 };
 
@@ -36,6 +37,12 @@ function formatTime(iso: string) {
     hour: 'numeric',
     minute: '2-digit',
   });
+}
+
+function getVisibilityLabel(visibility: InviteSession['visibility']) {
+  if (visibility === 'FRIENDS_ONLY') return 'Friends Only';
+  if (visibility === 'INVITE_ONLY') return 'Invite Only';
+  return 'Public';
 }
 
 function makeStyles(c: Colors) {
@@ -215,6 +222,18 @@ export default function InviteLinkScreen() {
       });
       const json = await res.json();
       if (!res.ok) {
+        await loadInvite();
+        if (json?.code === 'FRIENDSHIP_REQUIRED' && session) {
+          Alert.alert(
+            'Friends Only',
+            json?.message || 'Send the host a friend request before joining this game.',
+            [
+              {text: 'Cancel', style: 'cancel'},
+              {text: 'Send Request', onPress: () => sendHostFriendRequest()},
+            ],
+          );
+          return;
+        }
         Alert.alert('Could Not Join', json?.message || 'This invite cannot be accepted.');
         return;
       }
@@ -224,6 +243,25 @@ export default function InviteLinkScreen() {
       Alert.alert('Could Not Join', 'Could not connect to the server.');
     } finally {
       setJoining(false);
+    }
+  };
+
+  const sendHostFriendRequest = async () => {
+    if (!token || !session) return;
+    try {
+      const res = await fetch(`${apiUrl}/api/friendship/request`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`},
+        body: JSON.stringify({addresseeId: session.host.id}),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        Alert.alert('Friend Request', json?.message || 'Could not send friend request.');
+        return;
+      }
+      Alert.alert('Friend Request Sent', `Request sent to ${session.host.userName}. You can join after they accept.`);
+    } catch {
+      Alert.alert('Friend Request', 'Could not connect to the server.');
     }
   };
 
@@ -274,7 +312,7 @@ export default function InviteLinkScreen() {
         <View style={styles.card}>
           <View style={styles.badge}>
             <Ionicons name="link-outline" size={12} color={c.accent} />
-            <Text style={styles.badgeText}>Invite Only</Text>
+            <Text style={styles.badgeText}>{getVisibilityLabel(session.visibility)}</Text>
           </View>
           <View>
             <Text style={styles.title}>{session.title}</Text>

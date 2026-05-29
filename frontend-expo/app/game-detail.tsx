@@ -8,10 +8,12 @@ import {
   Platform,
   Alert,
   Animated,
+  Share,
 } from 'react-native';
 import {StyleSheet} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {router, useFocusEffect} from 'expo-router';
+import * as ExpoLinking from 'expo-linking';
 import {Ionicons} from '@expo/vector-icons';
 import {useActiveSession} from '../src/context/ActiveSessionContext';
 import {useAuth} from '../src/context/AuthContext';
@@ -43,6 +45,10 @@ function openMaps(lat: number | null, lng: number | null, address: string) {
   Linking.openURL(url).catch(() => {
     Linking.openURL(`https://maps.google.com/?q=${encoded}`);
   });
+}
+
+function makeInviteLink(token: string) {
+  return ExpoLinking.createURL(`/invite/${token}`);
 }
 
 async function parseApiResponse(res: Response) {
@@ -274,6 +280,54 @@ function makeStyles(c: Colors) {
       alignItems: 'center',
       justifyContent: 'center',
     },
+    inviteCard: {
+      marginHorizontal: 20,
+      marginTop: 20,
+      padding: spacing.md,
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      borderRadius: radii.xl,
+      gap: spacing.sm,
+    },
+    inviteHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+    },
+    inviteTitle: {
+      color: c.text,
+      fontSize: fontSizes.body,
+      fontWeight: '800',
+      fontFamily: fonts.sans,
+    },
+    inviteLinkText: {
+      color: c.muted,
+      fontSize: fontSizes.sm,
+      fontFamily: fonts.sans,
+    },
+    inviteActions: {
+      flexDirection: 'row',
+      gap: spacing.sm,
+    },
+    inviteActionBtn: {
+      flex: 1,
+      height: 42,
+      borderRadius: radii.lg,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface2,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.xs,
+    },
+    inviteActionText: {
+      color: c.text2,
+      fontSize: fontSizes.sm,
+      fontWeight: '800',
+      fontFamily: fonts.sans,
+    },
 
     // Footer
     footer: {
@@ -394,8 +448,22 @@ export default function GameDetailScreen() {
   const isInProgress = session.status === 'INPROGRESS';
   const isClosed = session.status === 'CLOSED';
   const emoji = getEmoji(session.type);
+  const inviteLink = session.inviteLinkToken ? makeInviteLink(session.inviteLinkToken) : '';
+  const canHostShareInvite = role === 'host' && isOpen && !!inviteLink;
 
   const statusLabel = isInProgress ? '🎮 IN PROGRESS' : isClosed ? 'GAME OVER' : 'OPEN';
+
+  const showInviteLink = () => {
+    if (!inviteLink) return;
+    Alert.alert('Invite Link', inviteLink);
+  };
+
+  const shareInviteLink = async () => {
+    if (!inviteLink) return;
+    try {
+      await Share.share({message: inviteLink});
+    } catch {}
+  };
 
   const handleKick = (participantId: number, userName: string) => {
     Alert.alert(
@@ -725,6 +793,26 @@ export default function GameDetailScreen() {
         style={{flex: 1}}
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}>
+        {canHostShareInvite && (
+          <View style={styles.inviteCard}>
+            <View style={styles.inviteHeader}>
+              <Ionicons name="link-outline" size={18} color={c.accent} />
+              <Text style={styles.inviteTitle}>Invite Link</Text>
+            </View>
+            <Text style={styles.inviteLinkText} numberOfLines={1}>{inviteLink}</Text>
+            <View style={styles.inviteActions}>
+              <Pressable style={styles.inviteActionBtn} onPress={showInviteLink}>
+                <Ionicons name="copy-outline" size={16} color={c.text2} />
+                <Text style={styles.inviteActionText}>Copy URL</Text>
+              </Pressable>
+              <Pressable style={styles.inviteActionBtn} onPress={shareInviteLink}>
+                <Ionicons name="share-social-outline" size={16} color={c.text2} />
+                <Text style={styles.inviteActionText}>Share URL</Text>
+              </Pressable>
+            </View>
+          </View>
+        )}
+
         {/* Roster header */}
         <View style={styles.rosterHeader}>
           <Text style={styles.rosterTitle}>Session Roster</Text>

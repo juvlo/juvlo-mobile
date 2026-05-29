@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from 'react';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useAuth } from '../src/context/AuthContext';
 import WelcomeScreen from '../src/screens/WelcomeScreen';
 import AuthScreen from '../src/screens/AuthScreen';
@@ -10,7 +10,12 @@ let welcomeShown = false;
 export default function Index() {
   const { isAuthenticated, isLoading } = useAuth();
   const router = useRouter();
-  const [showWelcome, setShowWelcome] = useState(!welcomeShown);
+  const {redirect} = useLocalSearchParams<{redirect?: string}>();
+  const nextPath = typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')
+    ? redirect
+    : '/(tabs)';
+  const hasRedirect = nextPath !== '/(tabs)';
+  const [showWelcome, setShowWelcome] = useState(!welcomeShown && !hasRedirect);
 
   const handleWelcomeFinish = useCallback(() => {
     welcomeShown = true;
@@ -19,9 +24,9 @@ export default function Index() {
 
   useEffect(() => {
     if (!isLoading && isAuthenticated) {
-      router.replace('/(tabs)');
+      router.replace(nextPath as any);
     }
-  }, [isAuthenticated, isLoading]);
+  }, [isAuthenticated, isLoading, nextPath, router]);
 
   if (showWelcome) {
     return <WelcomeScreen onFinish={handleWelcomeFinish} />;

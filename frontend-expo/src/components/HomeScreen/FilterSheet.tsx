@@ -2,11 +2,12 @@ import React, {useRef, useEffect, useState, useMemo} from 'react';
 import {
   Animated,
   Dimensions,
-  KeyboardAvoidingView,
+  FlatList,
+  Keyboard,
+  LayoutAnimation,
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Switch,
   Text,
@@ -17,10 +18,12 @@ import {
 import {BlurView} from 'expo-blur';
 import DateTimePicker, {DateTimePickerEvent} from '@react-native-community/datetimepicker';
 import {Ionicons} from '@expo/vector-icons';
+import {GooglePlacesAutocomplete, GooglePlacesAutocompleteRef} from 'react-native-google-places-autocomplete';
 import {useColors, fonts, fontSizes, spacing, radii} from '../../theme';
-import {useLocation} from '../../context/LocationContext';
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
+const KEYBOARD_SHEET_TOP_GAP = 72;
+const MIN_KEYBOARD_SHEET_HEIGHT = SCREEN_HEIGHT * 0.48;
 
 export type Filters = {
   priceMode: 'any' | 'free' | 'paid' | 'custom';
@@ -92,8 +95,34 @@ function makeStyles(c: ReturnType<typeof useColors>) {
       fontWeight: '600',
       fontFamily: fonts.sans,
     },
-    scroll: {paddingHorizontal: spacing.xl, paddingBottom: spacing.xl},
+    scroll: {paddingHorizontal: spacing.xl, paddingBottom: spacing.huge},
+    scrollArea: {
+      flexShrink: 1,
+      minHeight: 0,
+    },
+    scrollIndicator: {
+      position: 'absolute',
+      right: spacing.xl,
+      bottom: spacing.sm,
+      width: 30,
+      height: 30,
+      borderRadius: 15,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: c.surface,
+      borderWidth: 1,
+      borderColor: c.border,
+      shadowColor: c.black,
+      shadowOffset: {width: 0, height: 2},
+      shadowOpacity: 0.12,
+      shadowRadius: 6,
+      elevation: 4,
+    },
     section: {marginBottom: spacing.xl},
+    locationSection: {
+      zIndex: 30,
+      elevation: 30,
+    },
     sectionLabel: {
       fontSize: 11,
       fontWeight: '700',
@@ -136,6 +165,88 @@ function makeStyles(c: ReturnType<typeof useColors>) {
     },
     locationActionPressed: {
       backgroundColor: c.surface2,
+    },
+    locationAutocompleteWrap: {
+      position: 'relative',
+      zIndex: 20,
+      elevation: 20,
+    },
+    locationLeftButton: {
+      width: 34,
+      alignItems: 'flex-end',
+      justifyContent: 'center',
+      paddingRight: 6,
+    },
+    locationRightButton: {
+      width: 38,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    locationDropdownList: {
+      position: 'absolute',
+      top: 48,
+      left: 0,
+      right: 0,
+      zIndex: 100,
+      maxHeight: 220,
+      marginTop: 6,
+      borderRadius: radii.md,
+      borderWidth: 1,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+      overflow: 'hidden',
+      elevation: 6,
+      shadowColor: c.black,
+      shadowOpacity: 0.10,
+      shadowRadius: 12,
+      shadowOffset: {width: 0, height: 4},
+    },
+    locationDropdownRowContainer: {
+      paddingVertical: 0,
+      paddingHorizontal: 0,
+      backgroundColor: 'transparent',
+    },
+    locationDropdownRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingVertical: 11,
+      paddingHorizontal: 12,
+    },
+    locationDropdownIconWrap: {
+      width: 30,
+      height: 30,
+      borderRadius: 8,
+      backgroundColor: c.accentLight,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    locationDropdownTextWrap: {
+      flex: 1,
+      minWidth: 0,
+    },
+    locationDropdownMain: {
+      fontSize: fontSizes.body,
+      fontWeight: '600',
+      color: c.text,
+      fontFamily: fonts.sans,
+    },
+    locationDropdownSub: {
+      fontSize: fontSizes.sm,
+      color: c.muted,
+      marginTop: 1,
+      fontFamily: fonts.sans,
+    },
+    locationDropdownSeparator: {
+      height: 1,
+      backgroundColor: c.border,
+      marginHorizontal: 12,
+    },
+    locationError: {
+      marginTop: 5,
+      fontSize: fontSizes.sm,
+      color: c.red,
+      fontFamily: fonts.sans,
     },
     chipRow: {flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm},
     chip: {
@@ -302,7 +413,8 @@ function makeStyles(c: ReturnType<typeof useColors>) {
     dropdownItemTextActive: {color: c.accent, fontWeight: '600'},
     footer: {
       paddingHorizontal: spacing.xl,
-      paddingVertical: spacing.lg,
+      paddingTop: spacing.lg,
+      paddingBottom: spacing.xxl,
       borderTopWidth: 1,
       borderTopColor: c.border,
     },
@@ -341,16 +453,34 @@ export default function FilterSheet({visible, filters, onClose, onApply}: Filter
   const s = useMemo(() => makeStyles(c), [c]);
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
-  const {city} = useLocation();
 
   const slideAnim = useRef(new Animated.Value(SCREEN_HEIGHT)).current;
   const overlayAnim = useRef(new Animated.Value(0)).current;
+  const placesRef = useRef<GooglePlacesAutocompleteRef>(null);
+  const confirmedCityRef = useRef(false);
+  const ignoreTextChangeRef = useRef(false);
 
   const [local, setLocal] = useState<Filters>(filters);
   const [activePicker, setActivePicker] = useState<ActivePicker>(null);
   const [pickerMode, setPickerMode] = useState<DatePickerMode>('date');
   const [visOpen, setVisOpen] = useState(false);
   const [locationFocused, setLocationFocused] = useState(false);
+  const [placesError, setPlacesError] = useState<string | null>(null);
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const [scrollAreaHeight, setScrollAreaHeight] = useState(0);
+  const [scrollContentHeight, setScrollContentHeight] = useState(0);
+  const [scrollOffset, setScrollOffset] = useState(0);
+
+  const keyboardSheetMaxHeight = Math.max(
+    MIN_KEYBOARD_SHEET_HEIGHT,
+    SCREEN_HEIGHT - keyboardHeight - KEYBOARD_SHEET_TOP_GAP,
+  );
+  const sheetMaxHeight = keyboardHeight > 0
+    ? Math.min(SCREEN_HEIGHT * 0.88, keyboardSheetMaxHeight)
+    : SCREEN_HEIGHT * 0.88;
+  const filterContentScrollable = scrollContentHeight > scrollAreaHeight + 8;
+  const filterScrolledToBottom = scrollOffset + scrollAreaHeight >= scrollContentHeight - 24;
+  const showFilterScrollIndicator = filterContentScrollable && !filterScrolledToBottom;
 
   useEffect(() => {
     if (visible) {
@@ -361,8 +491,32 @@ export default function FilterSheet({visible, filters, onClose, onApply}: Filter
         Animated.spring(slideAnim, {toValue: 0, useNativeDriver: true, damping: 25, stiffness: 200}),
         Animated.timing(overlayAnim, {toValue: 1, duration: 250, useNativeDriver: true}),
       ]).start();
+      ignoreTextChangeRef.current = filters.locationLabel.length > 0;
+      placesRef.current?.setAddressText(filters.locationLabel);
+      setPlacesError(null);
+    } else {
+      placesRef.current?.clear();
+      setPlacesError(null);
     }
   }, [visible]);
+
+  useEffect(() => {
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (event) => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setKeyboardHeight(event.endCoordinates.height);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+      setKeyboardHeight(0);
+    });
+
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
 
   const close = () => {
     Animated.parallel([
@@ -378,10 +532,29 @@ export default function FilterSheet({visible, filters, onClose, onApply}: Filter
     ]).start(() => onApply(local));
   };
 
-  const reset = () => setLocal(DEFAULT_FILTERS);
-
   const set = <K extends keyof Filters>(key: K, value: Filters[K]) =>
     setLocal((prev) => ({...prev, [key]: value}));
+
+  const clearCity = () => {
+    confirmedCityRef.current = false;
+    placesRef.current?.clear();
+    set('locationLabel', '');
+    setPlacesError(null);
+  };
+
+  const reset = () => {
+    Keyboard.dismiss();
+    confirmedCityRef.current = false;
+    ignoreTextChangeRef.current = false;
+    placesRef.current?.clear();
+    setPlacesError(null);
+    setLocationFocused(false);
+    setActivePicker(null);
+    setPickerMode('date');
+    setVisOpen(false);
+    setScrollOffset(0);
+    setLocal(DEFAULT_FILTERS);
+  };
 
   const handleDateChange = (event: DateTimePickerEvent, date?: Date) => {
     if (event.type === 'dismissed') { setActivePicker(null); return; }
@@ -418,14 +591,22 @@ export default function FilterSheet({visible, filters, onClose, onApply}: Filter
 
   return (
     <Modal visible={visible} transparent animationType="none" statusBarTranslucent>
-      <KeyboardAvoidingView style={s.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View style={s.root}>
         <Animated.View style={[s.overlay, {opacity: overlayAnim}]}>
           <Pressable style={s.overlayPress} onPress={close}>
             <BlurView intensity={24} tint={isDark ? 'dark' : 'light'} style={s.blur} />
           </Pressable>
         </Animated.View>
 
-        <Animated.View style={[s.sheet, {transform: [{translateY: slideAnim}]}]}>
+        <Animated.View
+          style={[
+            s.sheet,
+            {
+              maxHeight: sheetMaxHeight,
+              marginBottom: keyboardHeight,
+              transform: [{translateY: slideAnim}],
+            },
+          ]}>
           <View style={s.handleRow}>
             <View style={s.handle} />
           </View>
@@ -437,42 +618,128 @@ export default function FilterSheet({visible, filters, onClose, onApply}: Filter
             </Pressable>
           </View>
 
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={s.scroll}
-            bounces={false}>
-
-            {/* Location */}
-            <View style={s.section}>
-              <Text style={s.sectionLabel}>Location</Text>
-              <View style={[s.locationInputWrap, locationFocused && s.locationInputWrapActive]}>
-                <Ionicons
-                  name="location-outline"
-                  size={16}
-                  color={local.locationLabel.trim() ? c.accent : c.muted}
-                  style={s.locationIcon}
-                />
-                <TextInput
-                  style={s.locationInput}
-                  placeholder="City or neighbourhood…"
-                  placeholderTextColor={c.muted}
-                  value={local.locationLabel}
-                  onChangeText={(v) => set('locationLabel', v)}
-                  onFocus={() => setLocationFocused(true)}
-                  onBlur={() => setLocationFocused(false)}
-                  returnKeyType="done"
-                />
-                {local.locationLabel.trim().length > 0 && (
-                  <Pressable
-                    hitSlop={8}
-                    style={({pressed}) => [s.locationAction, pressed && s.locationActionPressed]}
-                    onPress={() => set('locationLabel', '')}>
-                    <Ionicons name="close" size={16} color={c.muted} />
-                  </Pressable>
-                )}
-              </View>
-            </View>
+          <View
+            style={s.scrollArea}
+            onLayout={(event) => setScrollAreaHeight(event.nativeEvent.layout.height)}>
+            <FlatList
+              showsVerticalScrollIndicator={filterContentScrollable}
+              persistentScrollbar={filterContentScrollable}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="interactive"
+              removeClippedSubviews={false}
+              data={[]}
+              renderItem={null}
+              contentContainerStyle={s.scroll}
+              bounces
+              decelerationRate="normal"
+              scrollEventThrottle={16}
+              onContentSizeChange={(_, height) => setScrollContentHeight(height)}
+              onScroll={(event) => setScrollOffset(event.nativeEvent.contentOffset.y)}
+              ListHeaderComponent={
+                <>
+                {/* Location */}
+                <View style={[s.section, s.locationSection]}>
+                  <Text style={s.sectionLabel}>Location</Text>
+                  <View style={s.locationAutocompleteWrap}>
+                    <GooglePlacesAutocomplete
+                      ref={placesRef}
+                      placeholder="Select a city"
+                      fetchDetails={false}
+                      onPress={(data) => {
+                        confirmedCityRef.current = true;
+                        setPlacesError(null);
+                        const cityLabel = data.structured_formatting?.main_text || data.description;
+                        set('locationLabel', cityLabel);
+                        ignoreTextChangeRef.current = true;
+                        placesRef.current?.setAddressText(cityLabel);
+                      }}
+                      onFail={() =>
+                        setPlacesError('Could not load city suggestions. Check your connection.')
+                      }
+                      query={{
+                        key: process.env.EXPO_PUBLIC_GOOGLE_API_KEY,
+                        language: 'en',
+                        types: '(cities)',
+                      }}
+                      textInputProps={{
+                        placeholderTextColor: c.muted,
+                        returnKeyType: 'done',
+                        onFocus: () => setLocationFocused(true),
+                        onBlur: () => {
+                          setLocationFocused(false);
+                          setTimeout(() => {
+                            if (!confirmedCityRef.current && !local.locationLabel.trim()) {
+                              placesRef.current?.clear();
+                            }
+                            confirmedCityRef.current = false;
+                          }, 200);
+                        },
+                        onChangeText: () => {
+                          if (ignoreTextChangeRef.current) {
+                            ignoreTextChangeRef.current = false;
+                            return;
+                          }
+                          confirmedCityRef.current = false;
+                          if (local.locationLabel) set('locationLabel', '');
+                          setPlacesError(null);
+                        },
+                      }}
+                      renderLeftButton={() => (
+                        <View style={s.locationLeftButton}>
+                          <Ionicons
+                            name="location-outline"
+                            size={16}
+                            color={local.locationLabel.trim() ? c.accent : c.muted}
+                          />
+                        </View>
+                      )}
+                      renderRightButton={() =>
+                        local.locationLabel.trim().length > 0 ? (
+                          <Pressable
+                            hitSlop={8}
+                            style={({pressed}) => [s.locationRightButton, pressed && s.locationActionPressed]}
+                            onPress={clearCity}>
+                            <Ionicons name="close" size={16} color={c.muted} />
+                          </Pressable>
+                        ) : null
+                      }
+                      renderRow={(data) => (
+                        <View style={s.locationDropdownRow}>
+                          <View style={s.locationDropdownIconWrap}>
+                            <Ionicons name="business-outline" size={15} color={c.accent} />
+                          </View>
+                          <View style={s.locationDropdownTextWrap}>
+                            <Text style={s.locationDropdownMain} numberOfLines={1}>
+                              {data.structured_formatting?.main_text || data.description}
+                            </Text>
+                            <Text style={s.locationDropdownSub} numberOfLines={1}>
+                              {data.structured_formatting?.secondary_text || 'City'}
+                            </Text>
+                          </View>
+                        </View>
+                      )}
+                      styles={{
+                        container: {flex: 0},
+                        textInputContainer: [
+                          s.locationInputWrap,
+                          locationFocused && s.locationInputWrapActive,
+                          {paddingHorizontal: 0},
+                        ],
+                        textInput: [
+                          s.locationInput,
+                          {backgroundColor: 'transparent', marginBottom: 0, paddingHorizontal: 0},
+                        ],
+                        listView: s.locationDropdownList,
+                        row: s.locationDropdownRowContainer,
+                        separator: s.locationDropdownSeparator,
+                        poweredContainer: {display: 'none'},
+                      }}
+                      enablePoweredByContainer={false}
+                      keyboardShouldPersistTaps="handled"
+                    />
+                  </View>
+                  {placesError && <Text style={s.locationError}>{placesError}</Text>}
+                </View>
 
             {/* Price */}
             <View style={s.section}>
@@ -676,7 +943,15 @@ export default function FilterSheet({visible, filters, onClose, onApply}: Filter
                 </View>
               )}
             </View>
-          </ScrollView>
+                </>
+              }
+            />
+            {showFilterScrollIndicator && (
+              <View pointerEvents="none" style={s.scrollIndicator}>
+                <Ionicons name="chevron-down" size={18} color={c.accent} />
+              </View>
+            )}
+          </View>
 
           <View style={s.footer}>
             <Pressable
@@ -686,7 +961,7 @@ export default function FilterSheet({visible, filters, onClose, onApply}: Filter
             </Pressable>
           </View>
         </Animated.View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }

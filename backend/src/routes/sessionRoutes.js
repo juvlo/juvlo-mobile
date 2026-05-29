@@ -22,8 +22,8 @@ import { sendSessionInvites } from '../controllers/InviteController.js';
 // All routes below are mounted at /api/sessions and protected by jwtAuthFilter (see server.js)
 
 sessionRouter.get("/active", getActiveSession);       // caller's current active session
-sessionRouter.get("/invite-link/:token", getInviteLinkSession);       // preview a token-based invite-only session
-sessionRouter.post("/invite-link/:token/join", joinSessionByInviteLink); // join invite-only session by shared link
+sessionRouter.get("/invite-link/:token", getInviteLinkSession);       // preview a token-based shared session link
+sessionRouter.post("/invite-link/:token/join", joinSessionByInviteLink); // join a session by shared link
 sessionRouter.post("/", createSession);               // host creates a session
 sessionRouter.get("/", getNearbySessions);            // discover open sessions (with filters)
 sessionRouter.get("/:id", getSessionById);            // single session detail

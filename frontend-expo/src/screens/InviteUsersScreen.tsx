@@ -386,6 +386,10 @@ export default function InviteUsersScreen() {
     } catch {}
   };
 
+  const continueToGame = () => {
+    router.replace('/game-detail');
+  };
+
   const sendInvites = async () => {
     if (!sessionId || selectedIds.size === 0) return;
     setSubmitting(true);
@@ -405,7 +409,7 @@ export default function InviteUsersScreen() {
       }
       await refresh();
       Alert.alert('Invites Sent', `${json.invitedCount ?? selectedIds.size} invite${(json.invitedCount ?? selectedIds.size) === 1 ? '' : 's'} sent.`);
-      router.replace('/(tabs)/games');
+      router.replace('/game-detail');
     } catch (e: any) {
       Alert.alert('Error', e.message || 'Could not send invites');
     } finally {
@@ -526,16 +530,16 @@ export default function InviteUsersScreen() {
           </Pressable>
         </View>
         <Pressable
-          style={[styles.primaryBtn, (selectedIds.size === 0 || submitting) && styles.primaryBtnDisabled]}
-          disabled={selectedIds.size === 0 || submitting}
-          onPress={sendInvites}>
+          style={[styles.primaryBtn, submitting && styles.primaryBtnDisabled]}
+          disabled={submitting}
+          onPress={selectedIds.size > 0 ? sendInvites : continueToGame}>
           {submitting ? (
             <ActivityIndicator color={c.white} />
           ) : (
             <>
-              <Ionicons name="send-outline" size={18} color={c.white} />
+              <Ionicons name={selectedIds.size > 0 ? 'send-outline' : 'arrow-forward-outline'} size={18} color={c.white} />
               <Text style={styles.primaryText}>
-                Send Invites{selectedIds.size > 0 ? ` (${selectedIds.size})` : ''}
+                {selectedIds.size > 0 ? `Send Invites (${selectedIds.size})` : 'Continue to Game'}
               </Text>
             </>
           )}

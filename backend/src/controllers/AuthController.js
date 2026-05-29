@@ -16,6 +16,16 @@ const registerWithApple = (req, res) => {
     res.json({ message: "register with Apple" })
 }
 
+const loginWithSupabaseOAuth = async (req, res) => {
+    try {
+        const result = await authService.loginWithSupabaseOAuth(req.body);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error("Supabase OAuth login error:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+}
+
 const loginWithDefaultAuth = async (req, res) => {
     try {
         const result = await authService.loginWithDefaultAuth(req.body);
@@ -41,6 +51,7 @@ export {
     loginWithGoogle,
     registerWithGoogle,
     registerWithApple,
+    loginWithSupabaseOAuth,
     loginWithDefaultAuth,
     registerWithDefaultAuth
 }

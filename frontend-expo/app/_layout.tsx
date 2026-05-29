@@ -1,6 +1,6 @@
 import {Stack} from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
-import { View } from 'react-native';
+import { View, useColorScheme } from 'react-native';
 import { useFonts, FredokaOne_400Regular } from '@expo-google-fonts/fredoka-one';
 import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { LocationProvider } from '../src/context/LocationContext';
@@ -10,10 +10,11 @@ import { colors } from '../src/theme';
 
 function RootStack() {
   const {isAuthenticated, isLoading} = useAuth();
+  const isDark = useColorScheme() === 'dark';
 
   return (
     <>
-      <StatusBar style="dark" />
+      <StatusBar style={isDark ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
           headerShown: false,

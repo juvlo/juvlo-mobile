@@ -15,27 +15,30 @@ const TABS: Record<string, {active: string; inactive: string}> = {
 
 function makeStyles(c: Colors) {
   return StyleSheet.create({
-    // Outer shadow wrapper — no overflow:hidden so shadow is visible
+    // Outer shadow wrapper - no overflow:hidden so shadow is visible
     wrapper: {
       position: 'absolute',
-      left: 24,
-      right: 24,
-      borderRadius: 999,
+      left: 0,
+      right: 0,
+      borderTopLeftRadius: 0,
+      borderTopRightRadius: 0,
       shadowColor: '#000',
-      shadowOffset: {width: 0, height: 10},
-      shadowRadius: 20,
+      shadowOffset: {width: 0, height: -6},
+      shadowRadius: 14,
     },
-    // Inner pill — overflow:hidden clips the BlurView to pill shape
+    // Inner bar - overflow:hidden clips the BlurView to the top-rounded shape
     pill: {
-      borderRadius: 999,
+      borderTopLeftRadius: 0,
+      borderTopRightRadius: 0,
       overflow: 'hidden',
     },
     pillInner: {
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      paddingHorizontal: 24,
-      paddingVertical: 14,
+      paddingHorizontal: 28,
+      paddingTop: 22,
+      paddingBottom: 30,
     },
     tabItem: {
       alignItems: 'center',
@@ -67,9 +70,9 @@ export default function CustomTabBar({state, navigation, insets}: BottomTabBarPr
       style={[
         styles.wrapper,
         {
-          bottom: 24 + insets.bottom,
-          shadowOpacity: isDark ? 0.5 : 0.12,
-          elevation: 12,
+          bottom: 0,
+          shadowOpacity: isDark ? 0.35 : 0.10,
+          elevation: 10,
         },
       ]}>
       <View style={styles.pill}>
@@ -98,9 +101,11 @@ export default function CustomTabBar({state, navigation, insets}: BottomTabBarPr
         <View
           style={[
             StyleSheet.absoluteFill,
-            {
-              borderRadius: 999,
+              {
+              borderTopLeftRadius: 0,
+              borderTopRightRadius: 0,
               borderWidth: 1,
+              borderBottomWidth: 0,
               borderColor: isDark
                 ? 'rgba(255, 255, 255, 0.1)'
                 : 'rgba(255, 255, 255, 0.9)',

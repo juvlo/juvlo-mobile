@@ -1,7 +1,6 @@
 import React, {useState, useEffect, useCallback, useRef, useMemo} from 'react';
 import {
   Animated,
-  Dimensions,
   Alert,
   Pressable,
   ScrollView,
@@ -12,6 +11,7 @@ import {
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useRouter, useFocusEffect} from 'expo-router';
 import {Ionicons} from '@expo/vector-icons';
+import MapView, {Marker, Region} from 'react-native-maps';
 import {useColors} from '../theme';
 import {makeStyles} from './styles/HomeScreenStyles';
 import {useAuth} from '../context/AuthContext';
@@ -29,6 +29,8 @@ type Session = {
   title: string;
   type: string;
   location: string;
+  latitude: number | null;
+  longitude: number | null;
   status: string;
   price: number;
   spotsAvailable: number;
@@ -104,11 +106,6 @@ function buildQuery(search: string, filters: Filters, city: string | null): stri
 }
 
 // ── Map pin positions (fractional x/y within the map area) ──────────────────
-
-const MAP_POSITIONS = [
-  {x: 0.35, y: 0.45}, {x: 0.65, y: 0.25}, {x: 0.50, y: 0.70},
-  {x: 0.20, y: 0.35}, {x: 0.75, y: 0.55}, {x: 0.40, y: 0.20},
-];
 
 // ── SkeletonCard ─────────────────────────────────────────────────────────────
 
@@ -328,19 +325,25 @@ interface MapViewProps {
   sessions: Session[];
   loading: boolean;
   selectedId: number | null;
+  userCoords: {lat: number; lng: number} | null;
   onSelectPin: (s: Session | null) => void;
   onOpenDetail: (s: Session) => void;
 }
 
-function SimulatedMapView({sessions, loading, selectedId, onSelectPin, onOpenDetail}: MapViewProps) {
+function DiscoveryMapView({sessions, loading, selectedId, userCoords, onSelectPin, onOpenDetail}: MapViewProps) {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
-  const mapWidth = Dimensions.get('window').width - 48;
-  const mapHeight = 420;
-  const PIN_W = 60;
-  const PIN_H = 30;
-
+  const mappedSessions = sessions.filter(
+    s => typeof s.latitude === 'number' && typeof s.longitude === 'number',
+  );
   const selectedSession = sessions.find(s => s.id === selectedId) ?? null;
+  const firstSession = mappedSessions[0];
+  const initialRegion: Region = {
+    latitude: firstSession?.latitude ?? userCoords?.lat ?? 37.7749,
+    longitude: firstSession?.longitude ?? userCoords?.lng ?? -122.4194,
+    latitudeDelta: 0.12,
+    longitudeDelta: 0.12,
+  };
 
   return (
     <View style={styles.mapContainer}>
@@ -348,72 +351,42 @@ function SimulatedMapView({sessions, loading, selectedId, onSelectPin, onOpenDet
         <MapLoadingPlaceholder />
       ) : (
         <>
-          {/* Dot grid texture */}
-          <View style={{position: 'absolute', top: 0, left: 0, right: 0, bottom: 0}}>
-            {Array.from({length: 12}).map((_, row) =>
-              Array.from({length: 8}).map((_, col) => (
-                <View
-                  key={`dot-${row}-${col}`}
-                  style={{
-                    position: 'absolute',
-                    top: row * 36 + 14,
-                    left: col * 48 + 14,
-                    width: 3,
-                    height: 3,
-                    borderRadius: 1.5,
-                    backgroundColor: c.muted,
-                    opacity: 0.25,
-                  }}
-                />
-              )),
-            )}
-          </View>
-
-          <View style={styles.mapGlowGreen} />
-          <View style={styles.mapGlowBlue} />
-          <View style={styles.mapRoad1} />
-          <View style={styles.mapRoad2} />
-
-          <Pressable
-            style={{position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 1}}
-            onPress={() => onSelectPin(null)}
-          />
-
-          {sessions.map((s, idx) => {
-            const pos = MAP_POSITIONS[idx % MAP_POSITIONS.length];
-            const left = pos.x * mapWidth - PIN_W / 2;
-            const top = pos.y * mapHeight - PIN_H - 8;
+          <MapView
+            style={styles.nativeMap}
+            initialRegion={initialRegion}
+            showsUserLocation={!!userCoords}
+            showsMyLocationButton
+            onPress={() => onSelectPin(null)}>
+            {mappedSessions.map((s) => {
             const isSelected = s.id === selectedId;
             return (
-              <Pressable
+              <Marker
                 key={s.id}
-                style={[styles.mapPin, {left, top, zIndex: isSelected ? 20 : 10}]}
-                onPress={(e) => {
-                  e.stopPropagation();
-                  onSelectPin(isSelected ? null : s);
+                coordinate={{latitude: s.latitude!, longitude: s.longitude!}}
+                onPress={() => {
+                  onSelectPin(s);
+                  onOpenDetail(s);
                 }}>
-                <View
-                  style={[
-                    styles.mapPinLabel,
-                    isSelected ? styles.mapPinLabelSelected : styles.mapPinLabelUnselected,
-                  ]}>
-                  <Text
-                    style={[
-                      styles.mapPinText,
-                      isSelected ? styles.mapPinTextSelected : styles.mapPinTextUnselected,
-                    ]}>
+                <View style={[styles.mapGamePin, isSelected && styles.mapGamePinSelected]}>
+                  <View style={styles.mapGamePinTop}>
+                    <Text style={styles.mapGamePinEmoji}>{getEmoji(s.type)}</Text>
+                  </View>
+                  <Text style={[styles.mapGamePinText, isSelected && styles.mapGamePinTextSelected]}>
                     {s.price === 0 ? 'Free' : `$${s.price}`}
                   </Text>
                 </View>
-                <View
-                  style={[
-                    styles.mapPinArrow,
-                    isSelected ? styles.mapPinArrowSelected : styles.mapPinArrowUnselected,
-                  ]}
-                />
-              </Pressable>
+                <View style={[styles.mapGamePinArrow, isSelected && styles.mapGamePinArrowSelected]} />
+              </Marker>
             );
           })}
+          </MapView>
+
+          {mappedSessions.length === 0 && (
+            <View style={styles.mapEmptyOverlay}>
+              <Ionicons name="location-outline" size={28} color={c.muted} />
+              <Text style={styles.mapEmptyText}>No mapped games found.</Text>
+            </View>
+          )}
 
           {selectedSession && (
             <View style={styles.mapMiniCard}>
@@ -479,7 +452,7 @@ export default function HomeScreen() {
   const styles = useMemo(() => makeStyles(c), [c]);
 
   const {profile, token} = useAuth();
-  const {city} = useLocation();
+  const {city, coords} = useLocation();
   const {activeSession: myActiveSession, refresh: refreshActiveSession} = useActiveSession();
   const {socket} = useSocket();
   const isInGame = myActiveSession !== null;
@@ -805,10 +778,11 @@ export default function HomeScreen() {
 
         {/* ── Map View ────────────────────────────────────────────────── */}
         {viewMode === 'map' && (
-          <SimulatedMapView
+          <DiscoveryMapView
             sessions={sessions}
             loading={loading}
             selectedId={mapSelectedId}
+            userCoords={coords}
             onSelectPin={(s) => setMapSelectedId(s?.id ?? null)}
             onOpenDetail={(s) => {
               if (!isInGame) setSelectedSession(s);
