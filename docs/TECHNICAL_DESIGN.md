@@ -116,6 +116,7 @@ GameSession
   priceDest:       ENUM(TO_HOST, TO_VENUE) nullable
   spotsAvailable:  INT NOT NULL
   spotsFilled:     INT DEFAULT 0
+  inviteLinkToken: VARCHAR UNIQUE nullable
   startTime:       TIMESTAMP NOT NULL
   endTime:         TIMESTAMP
   createdAt:       TIMESTAMP
@@ -213,11 +214,33 @@ Friendship
 |---|---|---|
 | PUBLIC | Everyone, shows on map and search | Anyone |
 | FRIENDS_ONLY | Host's friends only | Host's friends only |
-| INVITE_ONLY | Nobody (hidden from map and search) | Invited players only |
+| INVITE_ONLY | Nobody (hidden from map and search) | Anyone with a valid invite link, or explicitly invited players |
 
 - FRIENDS_ONLY does not require invites — filtered from feed for non-friends, join button checks friendship before allowing
-- INVITE_ONLY requires a GameInvite row. Invited player accepts → added to session like a normal join
+- INVITE_ONLY sessions generate a random `inviteLinkToken`. The shared link is `boardgamenights://invite/{token}` and the token, not the numeric session ID, grants access.
+- Link-based invite joins do not require friendship with the host. The token proves the host intentionally shared access outside the app.
+- Explicit in-app friend invites still use `GameInvite` rows so invited friends can receive notifications and accept/decline from inside the app.
+- Token-based joins still enforce: valid token, session is `OPEN`, spot is available, user is not the host, user is not already in another active session, and user was not kicked from this session.
 - Whose friends count for FRIENDS_ONLY: host's friends only (can expand later without schema changes)
+
+### Invite Link Flow
+
+```
+1. Host creates or edits a session with visibility = INVITE_ONLY
+   -> Backend creates GameSession.inviteLinkToken using a secure random token
+   -> Host shares boardgamenights://invite/{token}
+
+2. Recipient opens the link
+   -> App routes to /invite/{token}
+   -> If unauthenticated, user is sent through login/signup and returned to the invite
+   -> App fetches GET /api/sessions/invite-link/:token for preview details
+
+3. Recipient taps Join Game
+   -> App calls POST /api/sessions/invite-link/:token/join
+   -> Backend validates token, session state, capacity, and active-session constraints
+   -> SessionParticipant row is created or restored as JOINED
+   -> spotsFilled increments and participant-joined is broadcast
+```
 
 ---
 
@@ -360,6 +383,8 @@ PATCH  /api/sessions/:id/status       -- update session status (host only)
 ### SessionParticipant
 ```
 POST   /api/sessions/:id/join         -- join a session
+GET    /api/sessions/invite-link/:token -- preview an invite-only shared link
+POST   /api/sessions/invite-link/:token/join -- join invite-only session by shared link
 POST   /api/sessions/:id/leave        -- leave a session
 GET    /api/sessions/:id/participants -- get current participants
 ```

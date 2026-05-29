@@ -1,6 +1,7 @@
 import React, {useState, useEffect, useCallback} from 'react';
 import {Text, View, ScrollView, Alert} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {router} from 'expo-router';
 import {useAuth} from '../context/AuthContext';
 import ActiveSessionCard from '../components/HostScreen/ActiveSessionCard';
 import HostGameModal from '../components/HostScreen/HostGameModal';
@@ -9,6 +10,8 @@ import ErrorState from '../components/HostScreen/ErrorState';
 import EmptyState from '../components/HostScreen/EmptyState';
 import {colors} from '../theme';
 import {styles} from './styles/HostScreenStyles';
+
+const MIN_SKELETON_LOADING_MS = 1500;
 
 type Visibility = 'PUBLIC' | 'FRIENDS_ONLY' | 'INVITE_ONLY';
 
@@ -81,12 +84,12 @@ export default function HostScreen() {
   const fetchActiveSession = useCallback(async () => {
     setLoading(true);
     setError(null);
+    const fetchStart = Date.now();
     try {
       const res = await fetch(`${apiUrl}/api/sessions/active`, {
         headers: {Authorization: `Bearer ${token}`},
       });
       const {json, text} = await parseApiResponse(res);
-      console.log('fetchActiveSession response', {status: res.status, ok: res.ok, json, text});
       if (!res.ok) {
         const message = json?.message || `Failed to load: ${text.slice(0, 200)}`;
         throw new Error(message);
@@ -95,7 +98,9 @@ export default function HostScreen() {
     } catch (e: any) {
       setError(e.message || 'Unknown fetch error');
     } finally {
-      setLoading(false);
+      const elapsed = Date.now() - fetchStart;
+      const remaining = Math.max(0, MIN_SKELETON_LOADING_MS - elapsed);
+      setTimeout(() => setLoading(false), remaining);
     }
   }, [apiUrl, token]);
 
@@ -254,6 +259,13 @@ export default function HostScreen() {
         return;
       }
       setShowModal(false);
+      const createdSessionId = json.session?.id;
+      if (visibility === 'INVITE_ONLY' && createdSessionId) {
+        resetForm();
+        fetchActiveSession();
+        router.push(`/invite-users?sessionId=${createdSessionId}`);
+        return;
+      }
       resetForm();
       Alert.alert('Game Created 🎉', `"${json.session.title}" is live! Players can find you.`);
       fetchActiveSession();

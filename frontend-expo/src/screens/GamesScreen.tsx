@@ -1,16 +1,16 @@
-import React, {useState} from 'react';
+import React, {useState, useMemo} from 'react';
 import {Text, View, ScrollView, Alert} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useFocusEffect, router} from 'expo-router';
 import {useCallback} from 'react';
+import {useColors} from '../theme';
+import {makeStyles} from './styles/HostScreenStyles';
 import {useAuth} from '../context/AuthContext';
 import {useActiveSession} from '../context/ActiveSessionContext';
 import ActiveSessionCard from '../components/HostScreen/ActiveSessionCard';
 import HostGameModal from '../components/HostScreen/HostGameModal';
 import LoadingState from '../components/HostScreen/LoadingState';
-import ErrorState from '../components/HostScreen/ErrorState';
 import EmptyState from '../components/HostScreen/EmptyState';
-import {styles} from './styles/HostScreenStyles';
 
 type Visibility = 'PUBLIC' | 'FRIENDS_ONLY' | 'INVITE_ONLY';
 
@@ -22,6 +22,8 @@ async function parseApiResponse(res: Response) {
 }
 
 export default function GamesScreen() {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const {token} = useAuth();
   const {activeSession, loading, refresh} = useActiveSession();
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
@@ -54,7 +56,6 @@ export default function GamesScreen() {
     startTime !== null &&
     (price === '' || parseFloat(price) <= 10);
 
-  // Refresh the active session every time the tab comes into focus
   useFocusEffect(useCallback(() => { refresh(); }, [refresh]));
 
   const resetForm = () => {
@@ -70,83 +71,21 @@ export default function GamesScreen() {
     setVisibility('PUBLIC');
   };
 
-  // ── Host actions ────────────────────────────────────────────────────────────
-
-  const handleEndGame = () => {
-    Alert.alert(
-      'End Game',
-      'Are you sure you want to end the game? You will then pick the winner.',
-      [
-        {text: 'Not yet', style: 'cancel'},
-        {
-          text: 'End Game',
-          style: 'destructive',
-          onPress: async () => {
-            try {
-              const res = await fetch(
-                `${apiUrl}/api/sessions/${activeSession!.session.id}/status`,
-                {
-                  method: 'PATCH',
-                  headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`},
-                  body: JSON.stringify({status: 'CLOSED'}),
-                },
-              );
-              const {json, text} = await parseApiResponse(res);
-              if (!res.ok) {
-                Alert.alert('Error', json?.message || `Could not end game: ${text.slice(0, 200)}`);
-                return;
-              }
-              refresh();
-              router.push('/log-result');
-            } catch (e: any) {
-              Alert.alert('Error', e.message);
-            }
-          },
-        },
-      ],
-    );
-  };
+  // ── Card press: always go to /game-detail for host, players route by state ──
 
   const handleCardPress = () => {
     const s = activeSession;
     if (!s) return;
-    if (s.session.status === 'CLOSED' && s.role === 'host') {
-      router.push(s.session.gameResult ? '/result-status' : '/log-result');
-    } else if (s.session.status === 'CLOSED' && s.role === 'player') {
-      router.push(s.session.gameResult ? '/confirm-result' : '/game-detail');
+    if (s.role === 'host') {
+      router.push('/game-detail');
+    } else if (s.session.status === 'CLOSED' && s.session.gameResult) {
+      router.push('/confirm-result');
     } else {
       router.push('/game-detail');
     }
   };
 
-  const handleStartGame = () => {
-    Alert.alert('Start Game', 'This will lock the session and begin the game. Ready?', [
-      {text: 'Not yet', style: 'cancel'},
-      {
-        text: 'Start Game',
-        onPress: async () => {
-          try {
-            const res = await fetch(
-              `${apiUrl}/api/sessions/${activeSession!.session.id}/status`,
-              {
-                method: 'PATCH',
-                headers: {'Content-Type': 'application/json', Authorization: `Bearer ${token}`},
-                body: JSON.stringify({status: 'INPROGRESS'}),
-              },
-            );
-            const {json, text} = await parseApiResponse(res);
-            if (!res.ok) {
-              Alert.alert('Error', json?.message || `Could not start game: ${text.slice(0, 200)}`);
-              return;
-            }
-            refresh();
-          } catch (e: any) {
-            Alert.alert('Error', e.message);
-          }
-        },
-      },
-    ]);
-  };
+  // ── Cancel (still needed for modal context) ──────────────────────────────────
 
   const handleCancel = () => {
     Alert.alert(
@@ -254,6 +193,13 @@ export default function GamesScreen() {
         return;
       }
       setShowModal(false);
+      const createdSessionId = json.session?.id;
+      if (visibility === 'INVITE_ONLY' && createdSessionId) {
+        resetForm();
+        refresh();
+        router.push(`/invite-users?sessionId=${createdSessionId}`);
+        return;
+      }
       resetForm();
       Alert.alert('Game Created 🎉', `"${json.session.title}" is live!`);
       refresh();
@@ -266,33 +212,33 @@ export default function GamesScreen() {
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
-  if (loading) return <LoadingState />;
-
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
-      {activeSession ? (
-        <>
-          <View style={styles.header}>
-            <Text style={styles.title}>Games</Text>
-            <Text style={styles.subtitle}>
-              {activeSession.role === 'host' ? 'You are hosting a game' : 'You are in a game'}
-            </Text>
-          </View>
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+      {/* Always-visible page header */}
+      <View style={styles.header}>
+        <Text style={styles.title}>My Games</Text>
+        {activeSession && (
+          <Text style={styles.subtitle}>
+            {activeSession.role === 'host' ? 'You are hosting a game' : 'You are in a game'}
+          </Text>
+        )}
+      </View>
+
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+        {loading ? (
+          <LoadingState />
+        ) : activeSession ? (
+          <>
+            <Text style={styles.sectionLabel}>Live Session</Text>
             <ActiveSessionCard
               activeSession={activeSession}
               onPress={handleCardPress}
-              onEdit={activeSession.role === 'host' ? handleOpenEdit : undefined}
-              onCancel={activeSession.role === 'host' ? handleCancel : undefined}
-              onStartGame={activeSession.role === 'host' ? handleStartGame : undefined}
-              onEndGame={activeSession.role === 'host' ? handleEndGame : undefined}
             />
-          </ScrollView>
-        </>
-      ) : (
-        // No active game — show empty state with Host a Game button
-        <EmptyState onHostGame={() => setShowModal(true)} />
-      )}
+          </>
+        ) : (
+          <EmptyState onHostGame={() => setShowModal(true)} />
+        )}
+      </ScrollView>
 
       <HostGameModal
         showModal={showModal}

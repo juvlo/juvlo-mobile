@@ -11,7 +11,6 @@ export const lightTheme = {
   placeholder: '#9ca3af',
   divider: '#e5e7eb',
   error: '#dc2626',
-  logoDiamond: '#e5e7eb',
   appleBtn: '#000000',
   appleText: '#ffffff',
   googleBtn: '#ffffff',
@@ -28,7 +27,6 @@ export const darkTheme = {
   placeholder: '#475569',
   divider: '#1e293b',
   error: '#f87171',
-  logoDiamond: '#1e293b',
   appleBtn: '#ffffff',
   appleText: '#000000',
   googleBtn: '#0f172a',
@@ -36,17 +34,6 @@ export const darkTheme = {
   googleText: '#f8fafc',
 };
 
-// 14 layers, 300px → 50px, each at the same tiny opacity.
-// Equal steps mean the jump at every boundary is identical and small enough
-// (~0.010) to fall below the perceptual threshold — no visible rings.
-export const GLOW_LAYERS = Array.from({length: 14}, (_, i) => ({
-  size: Math.round(300 - i * 19),
-  opacity: 0.010,
-}));
-export const GLOW_SIZE = 300; // max layer size, used for centering math
-export const GLOW_DARK_MULTIPLIER = 2.5;
-
-// Structural styles only — no colors, so they never need to change with theme
 export const styles = StyleSheet.create({
   container: {flex: 1},
   scroll: {
@@ -56,69 +43,29 @@ export const styles = StyleSheet.create({
     paddingBottom: 40,
   },
 
-  // Glow — sits inside logoContainer, centered behind the logo mark.
-  // 300px wide so layers bleed well past the diamond border edge.
-  logoGlowWrap: {
-    position: 'absolute',
-    width: 300,
-    height: 300,
-    top: (112 - 300) / 2,
-    left: (112 - 300) / 2,
-  },
-  glowLayer: {
-    position: 'absolute',
-    backgroundColor: ORANGE,
-  },
-
-  // Logo
+  // Logo section — full logo image, no cropping
   logoSection: {
     alignItems: 'center',
-    marginBottom: 36,
-    marginTop: 24,
+    marginBottom: 28,
+    marginTop: 8,
   },
-  logoContainer: {
-    width: 112,
-    height: 112,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 20,
+  logoImage: {
+    width: 200,
+    height: 262,
   },
-  logoDiamond: {
-    position: 'absolute',
-    width: 90,
-    height: 90,
-    borderWidth: 4,
-    borderRadius: 22,
-    transform: [{rotate: '45deg'}],
-  },
-  logoSquare: {
-    width: 60,
-    height: 60,
-    backgroundColor: ORANGE,
-    borderRadius: 14,
-    transform: [{rotate: '-12deg'}],
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    shadowColor: ORANGE,
-    shadowOffset: {width: 0, height: 4},
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 8,
-  },
-  dotRow: {flexDirection: 'row', gap: 6},
-  dot: {width: 9, height: 9, borderRadius: 5, backgroundColor: '#ffffff'},
   logoText: {
-    fontSize: 36,
-    fontWeight: '800',
-    letterSpacing: -0.5,
-    marginBottom: 4,
+    fontFamily: 'FredokaOne_400Regular',
+    fontSize: 38,
+    color: ORANGE,
+    marginTop: -24,
+    lineHeight: 42,
   },
   tagline: {
+    fontFamily: 'FredokaOne_400Regular',
     fontSize: 11,
-    fontWeight: '700',
     color: ORANGE,
-    letterSpacing: 3,
+    letterSpacing: 3.5,
+    marginTop: 2,
   },
 
   // Inputs
@@ -129,6 +76,14 @@ export const styles = StyleSheet.create({
     paddingVertical: 16,
     fontSize: 16,
     marginBottom: 12,
+  },
+  // Applied on focus — orange border + subtle glow matching draft's focus:ring-orange-500
+  inputFocused: {
+    shadowColor: ORANGE,
+    shadowOffset: {width: 0, height: 0},
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    elevation: 2,
   },
   nameRow: {flexDirection: 'row', gap: 10},
   nameInput: {flex: 1},
@@ -148,6 +103,7 @@ export const styles = StyleSheet.create({
     elevation: 6,
   },
   submitBtnDisabled: {opacity: 0.4},
+  submitBtnPressed: {opacity: 0.88, transform: [{scale: 0.98}]},
   submitLabel: {fontSize: 17, fontWeight: '700', color: '#ffffff'},
 
   // Divider
@@ -172,6 +128,7 @@ export const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 2,
   },
+  oauthBtnPressed: {opacity: 0.85, transform: [{scale: 0.98}]},
   oauthLabel: {fontSize: 16, fontWeight: '700'},
 
   // Switch mode

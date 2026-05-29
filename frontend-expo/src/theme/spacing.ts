@@ -7,6 +7,7 @@ export const spacing = {
   xxl: 24,
   xxxl: 32,
   huge: 48,
+  tabBar: 120,
 };
 
 export const radii = {

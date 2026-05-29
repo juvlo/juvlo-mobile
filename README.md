@@ -58,6 +58,8 @@ Profile          ──(N:N)──  Profile (via Friendship)
 
 **GameSession** visibility is enforced at the API level — `PUBLIC`, `FRIENDS_ONLY`, or `INVITE_ONLY`. Sessions lock to new joins once status transitions to `INPROGRESS`.
 
+Invite-only sessions are hidden from discovery but can be joined by anyone with the session's share link. The link uses a random `inviteLinkToken`, not the numeric session ID, so friendship is not required for external link invites and guessing links is not practical.
+
 ---
 
 ## Real-Time Architecture
@@ -107,6 +109,8 @@ GET    /api/sessions/:id
 PATCH  /api/sessions/:id/status
 
 POST   /api/sessions/:id/join
+GET    /api/sessions/invite-link/:token
+POST   /api/sessions/invite-link/:token/join
 POST   /api/sessions/:id/leave
 GET    /api/sessions/:id/participants
 

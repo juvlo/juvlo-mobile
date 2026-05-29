@@ -1,4 +1,4 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -13,7 +13,7 @@ import {router} from 'expo-router';
 import {Ionicons} from '@expo/vector-icons';
 import {useActiveSession} from '../src/context/ActiveSessionContext';
 import {useAuth} from '../src/context/AuthContext';
-import {colors, fonts, fontSizes, spacing, radii} from '../src/theme';
+import {useColors, Colors, fonts, fontSizes, spacing, radii} from '../src/theme';
 
 async function parseApiResponse(res: Response) {
   const text = await res.text();
@@ -22,7 +22,172 @@ async function parseApiResponse(res: Response) {
   return {json, text};
 }
 
+function makeStyles(c: Colors) {
+  return StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: c.bg,
+    },
+    loader: {
+      flex: 1,
+    },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 20,
+      paddingVertical: 14,
+      borderBottomWidth: 1,
+      borderBottomColor: c.border,
+      backgroundColor: c.surface,
+    },
+    backBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: 18,
+      backgroundColor: c.surface2,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    headerTitle: {
+      fontSize: fontSizes.lg,
+      fontWeight: '700',
+      color: c.text,
+      fontFamily: fonts.sans,
+    },
+    headerSpacer: {
+      width: 36,
+    },
+    scroll: {
+      paddingHorizontal: 24,
+      paddingTop: 24,
+      paddingBottom: spacing.huge,
+    },
+    titleText: {
+      fontSize: fontSizes.xxl,
+      fontWeight: '700',
+      color: c.text,
+      fontFamily: fonts.sans,
+      marginBottom: 8,
+    },
+    subtitleText: {
+      fontSize: fontSizes.sm,
+      color: c.muted,
+      fontFamily: fonts.sans,
+      marginBottom: 32,
+      lineHeight: 18,
+    },
+    playerRow: {
+      width: '100%',
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      padding: 16,
+      borderRadius: 18,
+      borderWidth: 2,
+      borderColor: c.border,
+      backgroundColor: c.surface,
+      marginBottom: 12,
+      shadowColor: c.black,
+      shadowOffset: {width: 0, height: 1},
+      shadowOpacity: 0.04,
+      shadowRadius: 4,
+      elevation: 1,
+    },
+    playerRowSelected: {
+      borderColor: c.accent,
+      backgroundColor: c.accentLight,
+    },
+    playerLeft: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 16,
+      flex: 1,
+    },
+    avatar: {
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: c.surface2,
+      borderWidth: 1,
+      borderColor: c.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    avatarSelected: {
+      backgroundColor: c.accent,
+    },
+    avatarText: {
+      fontWeight: '700',
+      fontSize: fontSizes.xl,
+      color: c.accent,
+      fontFamily: fonts.sans,
+    },
+    avatarTextSelected: {
+      color: '#ffffff',
+    },
+    playerName: {
+      fontWeight: '700',
+      fontSize: fontSizes.xl,
+      color: c.text,
+      fontFamily: fonts.sans,
+    },
+    radioCircle: {
+      width: 24,
+      height: 24,
+      borderRadius: 12,
+      borderWidth: 2,
+      borderColor: c.border,
+      backgroundColor: 'transparent',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    radioCircleSelected: {
+      backgroundColor: c.accent,
+      borderColor: c.accent,
+    },
+    footer: {
+      backgroundColor: c.surface,
+      borderTopWidth: 1,
+      borderTopColor: c.border,
+      paddingHorizontal: 20,
+      paddingVertical: 20,
+    },
+    submitBtn: {
+      width: '100%',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.sm,
+      backgroundColor: c.text,
+      borderRadius: 18,
+      paddingVertical: 16,
+      shadowColor: c.black,
+      shadowOffset: {width: 0, height: 4},
+      shadowOpacity: 0.15,
+      shadowRadius: 12,
+      elevation: 5,
+    },
+    submitBtnDisabled: {
+      backgroundColor: c.surface2,
+      shadowOpacity: 0,
+      elevation: 0,
+    },
+    submitBtnText: {
+      color: c.bg,
+      fontSize: fontSizes.xl,
+      fontWeight: '700',
+      fontFamily: fonts.sans,
+    },
+    submitBtnTextDisabled: {
+      color: c.muted,
+    },
+  });
+}
+
 export default function LogResultScreen() {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const {activeSession} = useActiveSession();
   const {token} = useAuth();
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
@@ -31,11 +196,12 @@ export default function LogResultScreen() {
   const [submitting, setSubmitting] = useState(false);
 
   // Guard: only the host belongs here.
-  // Do NOT redirect when gameResult appears — the socket handler in ActiveSessionContext
-  // already navigates to /result-status on session-winner-logged. A second redirect here
-  // would cause a double-push glitch.
+  // Do NOT redirect when activeSession is null — the session ending is handled by socket
+  // events in ActiveSessionContext (onResultFinalized owns navigation to /game-over).
+  // Redirecting here would race game-over's router.replace and produce a blank screen.
+  // Do NOT redirect when gameResult appears — session-winner-logged already pushes /result-status.
   useEffect(() => {
-    if (!activeSession) { router.replace('/'); return; }
+    if (!activeSession) return;
     if (activeSession.role !== 'host') { router.replace('/game-detail'); return; }
   }, [activeSession]);
 
@@ -45,7 +211,7 @@ export default function LogResultScreen() {
   if (activeSession.session.status !== 'CLOSED') {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-        <ActivityIndicator style={styles.loader} color={colors.accent} size="large" />
+        <ActivityIndicator style={styles.loader} color={c.accent} size="large" />
       </SafeAreaView>
     );
   }
@@ -75,222 +241,66 @@ export default function LogResultScreen() {
     }
   };
 
+  const hasWinner = selectedWinnerId !== null;
+
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      {/* Header */}
       <View style={styles.header}>
         <Pressable style={styles.backBtn} onPress={() => router.back()}>
-          <Ionicons name="chevron-back" size={22} color={colors.accentDark} />
+          <Ionicons name="chevron-back" size={20} color={c.text} />
         </Pressable>
         <Text style={styles.headerTitle}>Log Result</Text>
-        <View style={styles.backBtn} />
+        <View style={styles.headerSpacer} />
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <View style={styles.hero}>
-          <Text style={styles.heroEmoji}>🏆</Text>
-          <Text style={styles.heroTitle}>{session.title}</Text>
-          <Text style={styles.heroSub}>Who won this game?</Text>
-        </View>
+        <Text style={styles.titleText}>Who won the game?</Text>
+        <Text style={styles.subtitleText}>
+          Select the primary winner. All players must confirm this result for stats to update.
+        </Text>
 
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Select the Winner</Text>
-          {participants.length === 0 ? (
-            <Text style={styles.emptyText}>No participants found.</Text>
-          ) : (
-            participants.map(p => {
-              const selected = selectedWinnerId === p.profile.id;
-              return (
-                <Pressable
-                  key={p.profile.id}
-                  style={[styles.playerRow, selected && styles.playerRowSelected]}
-                  onPress={() => setSelectedWinnerId(p.profile.id)}>
+        {participants.length === 0 ? (
+          <Text style={{color: c.muted, textAlign: 'center', paddingVertical: spacing.lg, fontFamily: fonts.sans}}>
+            No participants found.
+          </Text>
+        ) : (
+          participants.map(p => {
+            const selected = selectedWinnerId === p.profile.id;
+            return (
+              <Pressable
+                key={p.profile.id}
+                style={[styles.playerRow, selected && styles.playerRowSelected]}
+                onPress={() => setSelectedWinnerId(p.profile.id)}>
+                <View style={styles.playerLeft}>
                   <View style={[styles.avatar, selected && styles.avatarSelected]}>
                     <Text style={[styles.avatarText, selected && styles.avatarTextSelected]}>
                       {p.profile.userName[0].toUpperCase()}
                     </Text>
                   </View>
-                  <Text style={[styles.playerName, selected && styles.playerNameSelected]}>
-                    {p.profile.userName}
-                  </Text>
+                  <Text style={styles.playerName}>{p.profile.userName}</Text>
+                </View>
+                <View style={[styles.radioCircle, selected && styles.radioCircleSelected]}>
                   {selected && (
-                    <Ionicons name="trophy" size={20} color={colors.amber} />
+                    <Ionicons name="checkmark" size={14} color="#ffffff" />
                   )}
-                  {!selected && (
-                    <View style={styles.unselectedCircle} />
-                  )}
-                </Pressable>
-              );
-            })
-          )}
-        </View>
+                </View>
+              </Pressable>
+            );
+          })
+        )}
       </ScrollView>
 
       <View style={styles.footer}>
         <Pressable
-          style={[styles.submitBtn, (!selectedWinnerId || submitting) && styles.submitBtnDisabled]}
+          style={[styles.submitBtn, (!hasWinner || submitting) && styles.submitBtnDisabled]}
           onPress={handleSubmit}
-          disabled={!selectedWinnerId || submitting}>
-          <Ionicons name="trophy-outline" size={18} color={colors.white} />
-          <Text style={styles.submitBtnText}>
-            {submitting ? 'Submitting…' : 'Submit Result'}
+          disabled={!hasWinner || submitting}>
+          <Text style={[styles.submitBtnText, (!hasWinner || submitting) && styles.submitBtnTextDisabled]}>
+            {submitting ? 'Submitting…' : 'Submit for Confirmation'}
           </Text>
         </Pressable>
       </View>
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bg,
-  },
-  loader: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  headerTitle: {
-    fontFamily: fonts.serif,
-    fontSize: fontSizes.xl,
-    color: colors.accentDark,
-  },
-  backBtn: {
-    width: 36,
-    height: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  scroll: {
-    paddingBottom: spacing.huge,
-  },
-  hero: {
-    alignItems: 'center',
-    paddingVertical: spacing.xl + spacing.md,
-    paddingHorizontal: spacing.lg,
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  heroEmoji: {
-    fontSize: 56,
-    marginBottom: spacing.md,
-  },
-  heroTitle: {
-    fontFamily: fonts.serif,
-    fontSize: fontSizes.xxl,
-    color: colors.accentDark,
-    textAlign: 'center',
-    marginBottom: spacing.xs,
-  },
-  heroSub: {
-    fontSize: fontSizes.md,
-    color: colors.muted,
-  },
-  section: {
-    margin: spacing.lg,
-    backgroundColor: colors.surface,
-    borderRadius: radii.xl,
-    borderWidth: 1,
-    borderColor: colors.border,
-    padding: spacing.lg,
-  },
-  sectionLabel: {
-    fontSize: fontSizes.xs,
-    fontWeight: '700',
-    color: colors.muted,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-    marginBottom: spacing.md,
-  },
-  emptyText: {
-    fontSize: fontSizes.md,
-    color: colors.muted,
-    textAlign: 'center',
-    paddingVertical: spacing.md,
-  },
-  playerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.sm,
-    borderRadius: radii.md,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    marginBottom: spacing.sm,
-    backgroundColor: colors.surface2,
-  },
-  playerRowSelected: {
-    borderColor: colors.amber,
-    backgroundColor: '#fef9ec',
-  },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.accentLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarSelected: {
-    backgroundColor: colors.amber,
-  },
-  avatarText: {
-    fontSize: fontSizes.md,
-    fontWeight: '700',
-    color: colors.accent,
-  },
-  avatarTextSelected: {
-    color: colors.white,
-  },
-  playerName: {
-    flex: 1,
-    fontSize: fontSizes.md,
-    fontWeight: '500',
-    color: colors.text,
-  },
-  playerNameSelected: {
-    fontWeight: '700',
-    color: colors.accentDark,
-  },
-  unselectedCircle: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: colors.border,
-  },
-  footer: {
-    paddingHorizontal: spacing.xl,
-    paddingVertical: spacing.lg,
-    backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-  },
-  submitBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.sm,
-    backgroundColor: colors.accent,
-    borderRadius: radii.lg,
-    paddingVertical: spacing.md + 3,
-  },
-  submitBtnDisabled: {
-    opacity: 0.35,
-  },
-  submitBtnText: {
-    color: colors.white,
-    fontSize: fontSizes.lg,
-    fontWeight: '700',
-  },
-});

@@ -1,7 +1,8 @@
-import React, {useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,28 +14,39 @@ import {
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {Ionicons} from '@expo/vector-icons';
 import Svg, {Path} from 'react-native-svg';
-import {useRouter} from 'expo-router';
-import {
-  styles,
-  lightTheme,
-  darkTheme,
-  GLOW_LAYERS,
-  GLOW_SIZE,
-  GLOW_DARK_MULTIPLIER,
-} from './styles/AuthScreenStyles';
+import Constants, {ExecutionEnvironment} from 'expo-constants';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
+import * as SecureStore from 'expo-secure-store';
+import {useLocalSearchParams, useRouter} from 'expo-router';
+import {styles, lightTheme, darkTheme, ORANGE} from './styles/AuthScreenStyles';
 import {useAuth} from '../context/AuthContext';
 
+WebBrowser.maybeCompleteAuthSession();
+
 type AuthMode = 'login' | 'signup';
+type OAuthProvider = 'google' | 'apple';
+const OAUTH_PROVIDER_KEY = 'pending_oauth_provider';
+const OAUTH_REDIRECT_KEY = 'pending_oauth_redirect';
+
+const makeOAuthRedirectUri = () => {
+  if (Constants.executionEnvironment === ExecutionEnvironment.StoreClient && Constants.linkingUri) {
+    const base = Constants.linkingUri.replace(/\/+$/, '');
+    const expoBase = base.includes('/--') ? base : `${base}/--`;
+    return `${expoBase}/auth/callback`;
+  }
+
+  return Linking.createURL('/auth/callback', {isTripleSlashed: true});
+};
 
 export default function AuthScreen() {
   const {login} = useAuth();
   const router = useRouter();
+  const {redirect} = useLocalSearchParams<{redirect?: string}>();
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
   const c = isDark ? darkTheme : lightTheme;
-  const glowMult = isDark ? GLOW_DARK_MULTIPLIER : 1;
 
   const [mode, setMode] = useState<AuthMode>('login');
   const [firstName, setFirstName] = useState('');
@@ -44,7 +56,11 @@ export default function AuthScreen() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [oauthProvider, setOauthProvider] = useState<OAuthProvider | null>(null);
+  const [focusedField, setFocusedField] = useState<string | null>(null);
+  const completingOAuthRef = useRef(false);
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
+  const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
 
   const isLoginValid = email.length > 0 && password.length > 0;
   const isSignupValid =
@@ -56,6 +72,83 @@ export default function AuthScreen() {
     password === confirmPassword;
 
   const canSubmit = mode === 'login' ? isLoginValid : isSignupValid;
+  const nextPath = typeof redirect === 'string' && redirect.startsWith('/') && !redirect.startsWith('//')
+    ? redirect
+    : '/(tabs)';
+
+  const getOAuthParams = (url: string) => {
+    const query = url.includes('?') ? url.split('?')[1].split('#')[0] : '';
+    const hash = url.includes('#') ? url.split('#')[1] : '';
+    return new URLSearchParams([query, hash].filter(Boolean).join('&'));
+  };
+
+  const finishSupabaseOAuth = useCallback(async (url: string) => {
+    const params = getOAuthParams(url);
+    const hasOAuthResponse = params.has('access_token') || params.has('error') || params.has('error_description');
+
+    if (!hasOAuthResponse || completingOAuthRef.current) {
+      return;
+    }
+
+    completingOAuthRef.current = true;
+
+    const error = params.get('error_description') || params.get('error');
+    const accessToken = params.get('access_token');
+    const storedProvider = await SecureStore.getItemAsync(OAUTH_PROVIDER_KEY);
+    const provider = oauthProvider || (storedProvider === 'google' || storedProvider === 'apple' ? storedProvider : null);
+
+    if (error) {
+      await SecureStore.deleteItemAsync(OAUTH_PROVIDER_KEY);
+      await SecureStore.deleteItemAsync(OAUTH_REDIRECT_KEY);
+      setOauthProvider(null);
+      setIsLoading(false);
+      completingOAuthRef.current = false;
+      Alert.alert('OAuth Error', error);
+      return;
+    }
+
+    if (!accessToken || !provider) {
+      completingOAuthRef.current = false;
+      return;
+    }
+
+    try {
+      const res = await fetch(`${apiUrl}/api/auth/oauth/supabase`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({accessToken, provider}),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        Alert.alert('Error', data.message || 'Could not complete OAuth sign in.');
+        return;
+      }
+
+      await login(data.token, data.account, data.profile);
+      router.replace(nextPath as any);
+    } catch {
+      Alert.alert('Network Error', 'Could not connect to the server. Please check your connection.');
+    } finally {
+      await SecureStore.deleteItemAsync(OAUTH_PROVIDER_KEY);
+      await SecureStore.deleteItemAsync(OAUTH_REDIRECT_KEY);
+      setOauthProvider(null);
+      setIsLoading(false);
+      completingOAuthRef.current = false;
+    }
+  }, [apiUrl, login, nextPath, oauthProvider, router]);
+
+  useEffect(() => {
+    const subscription = Linking.addEventListener('url', ({url}) => {
+      finishSupabaseOAuth(url);
+    });
+
+    Linking.getInitialURL().then(url => {
+      if (url) finishSupabaseOAuth(url);
+    });
+
+    return () => subscription.remove();
+  }, [finishSupabaseOAuth]);
 
   const handleSubmit = () => {
     const urlMapping = {
@@ -87,7 +180,7 @@ export default function AuthScreen() {
           );
         } else {
           await login(data.token, data.account, data.profile);
-          router.replace('/(tabs)');
+          router.replace(nextPath as any);
         }
       })
       .catch(() => {
@@ -96,12 +189,43 @@ export default function AuthScreen() {
       .finally(() => setIsLoading(false));
   };
 
-  const handleGoogleAuth = () => {
-    // TODO: Google OAuth flow
+  const handleSupabaseOAuth = async (provider: OAuthProvider) => {
+    if (!supabaseUrl) {
+      Alert.alert('Missing Configuration', 'EXPO_PUBLIC_SUPABASE_URL is required for OAuth.');
+      return;
+    }
+
+    setOauthProvider(provider);
+    setIsLoading(true);
+    await SecureStore.setItemAsync(OAUTH_PROVIDER_KEY, provider);
+    await SecureStore.setItemAsync(OAUTH_REDIRECT_KEY, nextPath);
+
+    const redirectTo = makeOAuthRedirectUri();
+    const authUrl = `${supabaseUrl.replace(/\/$/, '')}/auth/v1/authorize?provider=${provider}&redirect_to=${encodeURIComponent(redirectTo)}`;
+
+    try {
+      const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectTo);
+
+      if (result.type === 'success') {
+        await finishSupabaseOAuth(result.url);
+        return;
+      }
+
+      await SecureStore.deleteItemAsync(OAUTH_PROVIDER_KEY);
+      await SecureStore.deleteItemAsync(OAUTH_REDIRECT_KEY);
+      setOauthProvider(null);
+      setIsLoading(false);
+    } catch {
+      await SecureStore.deleteItemAsync(OAUTH_PROVIDER_KEY);
+      await SecureStore.deleteItemAsync(OAUTH_REDIRECT_KEY);
+      setOauthProvider(null);
+      setIsLoading(false);
+      Alert.alert('OAuth Error', `Could not start ${provider === 'google' ? 'Google' : 'Apple'} sign in.`);
+    }
   };
 
-  const handleAppleAuth = () => {
-    // TODO: Apple OAuth flow
+  const handleGoogleAuth = () => {
+    handleSupabaseOAuth('google');
   };
 
   const resetForm = () => {
@@ -118,13 +242,15 @@ export default function AuthScreen() {
     setMode(newMode);
   };
 
-  const inputStyle = [
+  const inputStyle = (field: string, extra?: object) => [
     styles.input,
     {
       backgroundColor: c.surface,
-      borderColor: c.border,
+      borderColor: focusedField === field ? ORANGE : c.border,
       color: c.text,
+      ...(focusedField === field && styles.inputFocused),
     },
+    extra,
   ];
 
   return (
@@ -140,39 +266,12 @@ export default function AuthScreen() {
 
           {/* Logo */}
           <View style={styles.logoSection}>
-            <View style={styles.logoContainer}>
-              {/* Glow sits behind everything, centered on the logo mark */}
-              <View style={styles.logoGlowWrap} pointerEvents="none">
-                {GLOW_LAYERS.map((layer, i) => (
-                  <View
-                    key={i}
-                    style={[
-                      styles.glowLayer,
-                      {
-                        width: layer.size,
-                        height: layer.size,
-                        borderRadius: layer.size / 2,
-                        opacity: layer.opacity * glowMult,
-                        top: (GLOW_SIZE - layer.size) / 2,
-                        left: (GLOW_SIZE - layer.size) / 2,
-                      },
-                    ]}
-                  />
-                ))}
-              </View>
-              <View style={[styles.logoDiamond, {borderColor: c.logoDiamond}]} />
-              <View style={styles.logoSquare}>
-                <View style={styles.dotRow}>
-                  <View style={styles.dot} />
-                  <View style={styles.dot} />
-                </View>
-                <View style={styles.dotRow}>
-                  <View style={styles.dot} />
-                  <View style={styles.dot} />
-                </View>
-              </View>
-            </View>
-            <Text style={[styles.logoText, {color: c.text}]}>juvlo</Text>
+            <Image
+              source={require('../../assets/logo.png')}
+              style={styles.logoImage}
+              resizeMode="contain"
+            />
+            <Text style={styles.logoText}>juvlo</Text>
             <Text style={styles.tagline}>FIND. JOIN. PLAY.</Text>
           </View>
 
@@ -181,28 +280,34 @@ export default function AuthScreen() {
             <>
               <View style={styles.nameRow}>
                 <TextInput
-                  style={[inputStyle, styles.nameInput]}
+                  style={[inputStyle('firstName'), styles.nameInput]}
                   placeholder="First name"
                   placeholderTextColor={c.placeholder}
                   value={firstName}
                   onChangeText={setFirstName}
+                  onFocus={() => setFocusedField('firstName')}
+                  onBlur={() => setFocusedField(null)}
                   autoCapitalize="words"
                 />
                 <TextInput
-                  style={[inputStyle, styles.nameInput]}
+                  style={[inputStyle('lastName'), styles.nameInput]}
                   placeholder="Last name"
                   placeholderTextColor={c.placeholder}
                   value={lastName}
                   onChangeText={setLastName}
+                  onFocus={() => setFocusedField('lastName')}
+                  onBlur={() => setFocusedField(null)}
                   autoCapitalize="words"
                 />
               </View>
               <TextInput
-                style={inputStyle}
+                style={inputStyle('userName')}
                 placeholder="Username"
                 placeholderTextColor={c.placeholder}
                 value={userName}
                 onChangeText={setUserName}
+                onFocus={() => setFocusedField('userName')}
+                onBlur={() => setFocusedField(null)}
                 autoCapitalize="none"
                 autoCorrect={false}
               />
@@ -210,35 +315,40 @@ export default function AuthScreen() {
           )}
 
           <TextInput
-            style={inputStyle}
+            style={inputStyle('email')}
             placeholder="Email address"
             placeholderTextColor={c.placeholder}
             value={email}
             onChangeText={setEmail}
+            onFocus={() => setFocusedField('email')}
+            onBlur={() => setFocusedField(null)}
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
           />
           <TextInput
-            style={inputStyle}
+            style={inputStyle('password')}
             placeholder={mode === 'signup' ? 'Password (8+ characters)' : 'Password'}
             placeholderTextColor={c.placeholder}
             value={password}
             onChangeText={setPassword}
+            onFocus={() => setFocusedField('password')}
+            onBlur={() => setFocusedField(null)}
             secureTextEntry
           />
 
           {mode === 'signup' && (
             <>
               <TextInput
-                style={[
-                  inputStyle,
-                  confirmPassword.length > 0 && confirmPassword !== password && {borderColor: c.error},
-                ]}
+                style={inputStyle('confirmPassword', {
+                  ...(confirmPassword.length > 0 && confirmPassword !== password && {borderColor: c.error}),
+                })}
                 placeholder="Confirm password"
                 placeholderTextColor={c.placeholder}
                 value={confirmPassword}
                 onChangeText={setConfirmPassword}
+                onFocus={() => setFocusedField('confirmPassword')}
+                onBlur={() => setFocusedField(null)}
                 secureTextEntry
               />
               {confirmPassword.length > 0 && confirmPassword !== password && (
@@ -252,7 +362,7 @@ export default function AuthScreen() {
             style={({pressed}) => [
               styles.submitBtn,
               (!canSubmit || isLoading) && styles.submitBtnDisabled,
-              pressed && canSubmit && !isLoading && {opacity: 0.88},
+              pressed && canSubmit && !isLoading && styles.submitBtnPressed,
             ]}
             onPress={handleSubmit}
             disabled={!canSubmit || isLoading}>
@@ -272,21 +382,6 @@ export default function AuthScreen() {
             <View style={[styles.dividerLine, {backgroundColor: c.divider}]} />
           </View>
 
-          {/* Apple (iOS only) */}
-          {Platform.OS === 'ios' && (
-            <Pressable
-              style={({pressed}) => [
-                styles.oauthBtn,
-                styles.oauthBtnAppleShadow,
-                {backgroundColor: c.appleBtn},
-                pressed && {opacity: 0.85},
-              ]}
-              onPress={handleAppleAuth}>
-              <Ionicons name="logo-apple" size={20} color={c.appleText} />
-              <Text style={[styles.oauthLabel, {color: c.appleText}]}>Continue with Apple</Text>
-            </Pressable>
-          )}
-
           {/* Google */}
           <Pressable
             style={({pressed}) => [
@@ -296,9 +391,10 @@ export default function AuthScreen() {
                 borderWidth: 1.5,
                 borderColor: c.googleBorder,
               },
-              pressed && {opacity: 0.85},
+              pressed && styles.oauthBtnPressed,
             ]}
-            onPress={handleGoogleAuth}>
+            onPress={handleGoogleAuth}
+            disabled={isLoading}>
             <Svg width={20} height={20} viewBox="0 0 24 24">
               <Path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
               <Path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />

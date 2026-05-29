@@ -1,8 +1,8 @@
 import React, {createContext, useContext, useState, useCallback, useEffect, useRef} from 'react';
 import {Alert} from 'react-native';
 import {router} from 'expo-router';
+import {io, Socket} from 'socket.io-client';
 import {useAuth} from './AuthContext';
-import {useSocket} from './SocketContext';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -44,6 +44,7 @@ export type ActiveSessionData = {
     startTime: string;
     price: number;
     visibility: 'PUBLIC' | 'FRIENDS_ONLY' | 'INVITE_ONLY';
+    inviteLinkToken?: string | null;
     host: {id: number; userName: string};
     participants: {id: number; profile: {id: number; userName: string}}[];
     gameResult: GameResult | null;
@@ -56,7 +57,7 @@ type ActiveSessionContextType = {
   activeSession: ActiveSessionData;
   loading: boolean;
   // Call this after any action that changes the user's session state (join, leave, cancel, create)
-  refresh: () => void;
+  refresh: () => Promise<void>;
 };
 
 // ── Context ────────────────────────────────────────────────────────────────────
@@ -65,14 +66,20 @@ const ActiveSessionContext = createContext<ActiveSessionContextType | undefined>
 
 export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
   const {token, profile} = useAuth();
-  const {socket} = useSocket();
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
   const [activeSession, setActiveSession] = useState<ActiveSessionData>(null);
   const [loading, setLoading] = useState(true);
-  // Keep a ref so socket handlers always see the latest session without needing
-  // to be re-registered every time activeSession changes.
+
+  // Ref so socket event handlers always see the latest session without re-registering.
   const activeSessionRef = useRef<ActiveSessionData>(null);
+  // Socket is only alive while there is an active session.
+  const socketRef = useRef<Socket | null>(null);
+  const navigatedToGameOverRef = useRef(false);
+  // Set true by session-result-update so refresh() can distinguish a finalized result
+  // from an ordinary missing active session. If the final socket event is missed, refresh()
+  // falls back to routing from the last known result state.
+  const finalizationPendingRef = useRef(false);
 
   const refresh = useCallback(async () => {
     if (!token) {
@@ -86,32 +93,73 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
         headers: {Authorization: `Bearer ${token}`},
       });
       if (!res.ok) {
-        setActiveSession(null);
+        if (!finalizationPendingRef.current) setActiveSession(null);
         return;
       }
       const json = await res.json();
-      setActiveSession(json?.activeSession ?? null);
+      const next: ActiveSessionData = json?.activeSession ?? null;
+      setActiveSession(prev => {
+        if (next !== null) {
+          if (next.session.status !== 'CLOSED' || !next.session.gameResult) {
+            navigatedToGameOverRef.current = false;
+          }
+          return next;
+        }
+
+        if (
+          !navigatedToGameOverRef.current &&
+          prev?.session.status === 'CLOSED' &&
+          prev.session.gameResult &&
+          profile?.id
+        ) {
+          finalizationPendingRef.current = false;
+          navigatedToGameOverRef.current = true;
+          const result = prev.session.gameResult.winnerId === profile.id ? 'WIN' : 'LOSS';
+          router.replace(`/game-over?result=${result}`);
+        }
+
+        return null;
+      });
     } catch {
-      setActiveSession(null);
+      if (!finalizationPendingRef.current) setActiveSession(null);
     } finally {
       setLoading(false);
     }
-  }, [token, apiUrl]);
+  }, [token, apiUrl, profile?.id]);
 
   useEffect(() => {
     activeSessionRef.current = activeSession;
   }, [activeSession]);
 
-  // Fetch on mount and whenever the token changes (e.g. after login)
+  // Fetch on mount and whenever token changes (e.g. after login).
   useEffect(() => {
     refresh();
   }, [refresh]);
 
-  // Global session room subscription — persists across all screens so events
-  // are never missed when the user navigates away from the game screens.
-  useEffect(() => {
-    if (!socket || !activeSession) return;
+  // ── Socket lifecycle ─────────────────────────────────────────────────────────
+  // The WebSocket connection is created only when there is an active session and
+  // torn down as soon as the session ends. Users with no active game never open
+  // a socket connection.
 
+  useEffect(() => {
+    // No active session → ensure socket is disconnected.
+    if (!activeSession) {
+      if (socketRef.current) {
+        socketRef.current.disconnect();
+        socketRef.current = null;
+      }
+      return;
+    }
+
+    // Active session exists → create socket if not already connected.
+    if (!socketRef.current) {
+      socketRef.current = io(apiUrl!, {
+        auth: {token},
+        transports: ['websocket'],
+      });
+    }
+
+    const socket = socketRef.current;
     const sessionId = activeSession.session.id;
     socket.emit('join-session-room', sessionId);
 
@@ -137,8 +185,6 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
       }
     };
 
-    // When the host ends the game, the host navigates directly from their button handler.
-    // Players get an alert so they know the host is about to declare a winner.
     const onSessionClosed = () => {
       const current = activeSessionRef.current;
       refresh();
@@ -147,10 +193,13 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
       }
     };
 
-    // Once the host logs a winner, both sides go to their respective screens.
-    const onWinnerLogged = () => {
+    // Await refresh before navigating so confirm-result / result-status both mount
+    // with status=CLOSED and gameResult already in state. Without the await, the
+    // screens can arrive while activeSession still shows INPROGRESS, triggering
+    // their guards and bouncing the user back — producing a blank screen.
+    const onWinnerLogged = async () => {
       const current = activeSessionRef.current;
-      refresh();
+      await refresh();
       if (current?.role === 'host') {
         router.push('/result-status');
       } else if (current?.role === 'player') {
@@ -158,13 +207,22 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
       }
     };
 
-    const onResultUpdate = () => refresh();
+    const onResultUpdate = () => {
+      // Mark finalization as pending so refresh() keeps activeSession alive.
+      // Without this, the socket disconnects before session-result-finalized arrives
+      // and the host/player stay stuck on the result screen forever.
+      finalizationPendingRef.current = true;
+      refresh();
+    };
 
-    // When the result is finalized, everyone goes to the win/loss screen.
     const onResultFinalized = ({winnerId}: {winnerId: number; winnerName: string; statsUpdated: boolean}) => {
+      finalizationPendingRef.current = false;
+      navigatedToGameOverRef.current = true;
       const result = profile?.id === winnerId ? 'WIN' : 'LOSS';
       router.replace(`/game-over?result=${result}`);
-      refresh();
+      // Do NOT call refresh() here — it would clear activeSession while result-status is still
+      // mounted during the navigation transition, causing a blank screen. game-over's goHome()
+      // calls refresh() once the user leaves that screen.
     };
 
     const onAllPlayersLeft = ({sessionId: sid}: {sessionId: number}) => {
@@ -218,6 +276,8 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
     socket.on('session-result-finalized', onResultFinalized);
 
     return () => {
+      // Leave the room and remove all handlers. The socket itself stays open
+      // until activeSession becomes null (handled by the condition above).
       socket.emit('leave-session-room', sessionId);
       socket.off('participant-joined', onParticipantJoined);
       socket.off('participant-left', onParticipantLeft);
@@ -232,7 +292,7 @@ export function ActiveSessionProvider({children}: {children: React.ReactNode}) {
       socket.off('session-result-update', onResultUpdate);
       socket.off('session-result-finalized', onResultFinalized);
     };
-  }, [socket, activeSession?.session.id]);
+  }, [activeSession?.session.id, token, apiUrl]);
 
   return (
     <ActiveSessionContext.Provider value={{activeSession, loading, refresh}}>
