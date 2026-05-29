@@ -40,6 +40,8 @@ interface GameDetailSheetProps {
   onJoined: () => void;
   apiUrl: string;
   token: string;
+  joinDisabled?: boolean;
+  joinDisabledMessage?: string;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -192,6 +194,7 @@ function makeStyles(c: Colors) {
       borderWidth: 1.5,
       borderColor: c.border,
       paddingVertical: 14,
+      paddingHorizontal: spacing.md,
       alignItems: 'center',
       flexDirection: 'row',
       justifyContent: 'center',
@@ -202,6 +205,9 @@ function makeStyles(c: Colors) {
       fontWeight: '700',
       fontSize: fontSizes.body,
       fontFamily: fonts.sans,
+      flexShrink: 1,
+      textAlign: 'center',
+      lineHeight: 20,
     },
     successBanner: {
       backgroundColor: c.accent,
@@ -230,6 +236,8 @@ export default function GameDetailSheet({
   onJoined,
   apiUrl,
   token,
+  joinDisabled = false,
+  joinDisabledMessage = 'You cannot join this game right now.',
 }: GameDetailSheetProps) {
   const c = useColors();
   const s = useMemo(() => makeStyles(c), [c]);
@@ -354,7 +362,12 @@ export default function GameDetailSheet({
         </ScrollView>
 
         <View style={s.footer}>
-          {spotsLeft === 0 ? (
+          {joinDisabled ? (
+            <View style={s.fullBanner}>
+              <Ionicons name="information-circle-outline" size={18} color={c.muted} />
+              <Text style={s.fullBannerText}>{joinDisabledMessage}</Text>
+            </View>
+          ) : spotsLeft === 0 ? (
             <View style={s.fullBanner}>
               <Ionicons name="lock-closed-outline" size={18} color={c.muted} />
               <Text style={s.fullBannerText}>This session is full</Text>

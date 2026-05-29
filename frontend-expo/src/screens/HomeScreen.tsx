@@ -345,6 +345,11 @@ function DiscoveryMapView({sessions, loading, selectedId, userCoords, onSelectPi
     longitudeDelta: 0.12,
   };
 
+  const handleMapPress = (event: any) => {
+    if (event?.nativeEvent?.action === 'marker-press') return;
+    onSelectPin(null);
+  };
+
   return (
     <View style={styles.mapContainer}>
       {loading ? (
@@ -356,26 +361,23 @@ function DiscoveryMapView({sessions, loading, selectedId, userCoords, onSelectPi
             initialRegion={initialRegion}
             showsUserLocation={!!userCoords}
             showsMyLocationButton
-            onPress={() => onSelectPin(null)}>
+            onPress={handleMapPress}>
             {mappedSessions.map((s) => {
             const isSelected = s.id === selectedId;
             return (
               <Marker
                 key={s.id}
+                tappable
                 coordinate={{latitude: s.latitude!, longitude: s.longitude!}}
-                onPress={() => {
+                onPress={(event) => {
+                  event.stopPropagation?.();
                   onSelectPin(s);
-                  onOpenDetail(s);
                 }}>
                 <View style={[styles.mapGamePin, isSelected && styles.mapGamePinSelected]}>
-                  <View style={styles.mapGamePinTop}>
-                    <Text style={styles.mapGamePinEmoji}>{getEmoji(s.type)}</Text>
-                  </View>
                   <Text style={[styles.mapGamePinText, isSelected && styles.mapGamePinTextSelected]}>
                     {s.price === 0 ? 'Free' : `$${s.price}`}
                   </Text>
                 </View>
-                <View style={[styles.mapGamePinArrow, isSelected && styles.mapGamePinArrowSelected]} />
               </Marker>
             );
           })}
@@ -784,9 +786,7 @@ export default function HomeScreen() {
             selectedId={mapSelectedId}
             userCoords={coords}
             onSelectPin={(s) => setMapSelectedId(s?.id ?? null)}
-            onOpenDetail={(s) => {
-              if (!isInGame) setSelectedSession(s);
-            }}
+            onOpenDetail={(s) => setSelectedSession(s)}
           />
         )}
       </ScrollView>
@@ -813,6 +813,8 @@ export default function HomeScreen() {
         }}
         apiUrl={apiUrl ?? ''}
         token={token ?? ''}
+        joinDisabled={isInGame}
+        joinDisabledMessage="You must leave your current game before joining another."
       />
     </SafeAreaView>
   );
