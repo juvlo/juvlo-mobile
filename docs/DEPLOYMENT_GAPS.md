@@ -170,3 +170,19 @@ Features and infrastructure that are intentionally deferred during Phase 1 devel
 - Consider a Redis-backed profile cache once Redis is provisioned, with explicit invalidation on profile/stat mutations
 
 **Dependency:** Redis from gap #4 if backend-side profile caching is introduced.
+
+---
+
+## 14. Account and Profile Settings
+
+**Current state:** Users can view their account and profile details, but they cannot edit them in the app.
+
+**What needs to be built:**
+- Change password
+- Update name
+- Update email address
+- Update username
+- Add validation for unique usernames and emails
+- Re-authenticate users before sensitive changes such as password or email updates
+
+**Important boundary:** User-editable settings must not allow direct changes to stats such as wins, games played, win rate, current streak, or best streak. Those values must continue to be derived from finalized game results only.

@@ -1,39 +1,20 @@
-import React, {useState, useEffect, useCallback} from 'react';
+import React, {useState, useEffect, useCallback, useMemo} from 'react';
 import {Text, View, ScrollView, Alert} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {router} from 'expo-router';
 import {useAuth} from '../context/AuthContext';
+import type {ActiveSessionData} from '../context/ActiveSessionContext';
 import ActiveSessionCard from '../components/HostScreen/ActiveSessionCard';
 import HostGameModal from '../components/HostScreen/HostGameModal';
 import LoadingState from '../components/HostScreen/LoadingState';
 import ErrorState from '../components/HostScreen/ErrorState';
 import EmptyState from '../components/HostScreen/EmptyState';
-import {colors} from '../theme';
-import {styles} from './styles/HostScreenStyles';
+import {useColors} from '../theme';
+import {makeStyles} from './styles/HostScreenStyles';
 
 const MIN_SKELETON_LOADING_MS = 1500;
 
 type Visibility = 'PUBLIC' | 'FRIENDS_ONLY' | 'INVITE_ONLY';
-
-type ActiveSessionData = {
-  role: 'host' | 'player';
-  session: {
-    id: number;
-    title: string;
-    type: string;
-    location: string;
-    latitude: number | null;
-    longitude: number | null;
-    status: 'OPEN' | 'INPROGRESS';
-    spotsAvailable: number;
-    spotsFilled: number;
-    startTime: string;
-    price: number;
-    visibility: Visibility;
-    host: {id: number; userName: string};
-    participants: {id: number; profile: {id: number; userName: string}}[];
-  };
-} | null;
 
 async function parseApiResponse(res: Response) {
   const text = await res.text();
@@ -47,6 +28,8 @@ async function parseApiResponse(res: Response) {
 }
 
 export default function HostScreen() {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
   const {token} = useAuth();
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
@@ -299,8 +282,7 @@ export default function HostScreen() {
             contentContainerStyle={styles.scrollContent}>
             <ActiveSessionCard
               activeSession={activeSession}
-              onEdit={handleOpenEdit}
-              onCancel={handleCancel}
+              onPress={() => router.push('/game-detail')}
             />
           </ScrollView>
         </>

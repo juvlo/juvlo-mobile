@@ -1,4 +1,4 @@
-# Board Game Nights — Technical Design
+# Board Game Nights - Technical Design
 
 ---
 
@@ -6,311 +6,116 @@
 
 | Layer | Technology |
 |---|---|
-| Mobile Frontend | React Native |
+| Mobile Frontend | React Native + Expo |
 | Backend | Node.js + Express |
-| Database | PostgreSQL |
-| Real-time | Socket.io (WebSockets) |
-| Auth | JWT + Passport.js (Google OAuth, Apple OAuth) |
-| Payments | Stripe (stubbed Phase 1) |
-| Cache / Session Store | Redis |
+| Database | PostgreSQL + Prisma |
+| Real-time | Socket.io |
+| Auth | JWT username/password + Supabase Google OAuth |
+| Payments | Stubbed as paid in Phase 1 |
+| Local Cache | Expo SecureStore |
 
 ---
 
-## User Types
-
-- **Personal User** — individual player, can host or join games
-- **Business / Venue User** — hosts games at a physical venue, has a venue profile
-
----
-
-## Frontend Pages
-
-### Login / Signup
-- Apple OAuth
-- Google OAuth
-- JWT (username + password)
-
-### Home
-- Displays nearby upcoming games as a list
-- Map view with pins for each nearby game (includes price tag on pin)
-- Filters: search bar, location, price, availability, game type, time (earliest / latest / custom)
-
-### Game Card (displayed per game listing)
-- Game type and title
-- Entry fee and where it goes (host or venue)
-- Available spots / max players
-- Host info
-- Location / address
-- Start time
-- Cancellation policy
-
-### Friends
-- Friend list with online / offline status and last seen
-- Add friend button
-- Search friend by username
-
-### Profile
-- Stats: Wins, Games Played, Best Streak, Current Streak, Win Rate
-- Recent games played (game name, result Win/Loss, date, venue)
-- Sign out
-
-### Ranks (deferred)
-- Global leaderboard
-- Friends leaderboard
-- Venue leaderboard
-- Game type leaderboard
-
----
-
-## Database Entities
-
-### Account
-One-to-one with Profile. Handles authentication and identity.
+## Core Entities
 
 ```
 Account
-  id:            INT PRIMARY KEY
-  firstName:     VARCHAR NOT NULL
-  lastName:      VARCHAR NOT NULL
-  email:         VARCHAR UNIQUE NOT NULL
-  password:      VARCHAR (hashed, null if OAuth only)
-  googleId: VARCHAR nullable UNIQUE 
-  appleId:  VARCHAR nullable UNIQUE
-  createdAt:     TIMESTAMP
-  updatedAt:     TIMESTAMP
-```
-
-### Profile
-One-to-one with Account. Holds all game stats. Stats are cached here for fast leaderboard queries and recomputed from PlayerGameRecord when a result is finalized.
-
-```
 Profile
-  id:              INT PRIMARY KEY
-  userName:      VARCHAR UNIQUE NOT NULL
-  accountId:       INT FK → Account
-  rank:            INT (deferred)
-  wins:            INT DEFAULT 0
-  gamesPlayed:     INT DEFAULT 0
-  winRate:         FLOAT DEFAULT 0.0
-  bestStreak:      INT DEFAULT 0
-  currentStreak:   INT DEFAULT 0
-  createdAt:       TIMESTAMP
-  updatedAt:       TIMESTAMP
-```
-
-### GameSession
-The core game event entity. Represents a single game night session.
-
-```
 GameSession
-  id:              INT PRIMARY KEY
-  title:           VARCHAR NOT NULL
-  type:            VARCHAR NOT NULL        -- e.g. "Catan", "Poker", "Chess"
-  location:        VARCHAR NOT NULL
-  latitude:        FLOAT
-  longitude:       FLOAT
-  status:          ENUM(OPEN, INPROGRESS, CANCELLED, CLOSED)
-  visibility:      ENUM(PUBLIC, FRIENDS_ONLY, INVITE_ONLY)
-  hostId:          INT FK → Profile
-  price:           FLOAT DEFAULT 0
-  priceDest:       ENUM(TO_HOST, TO_VENUE) nullable
-  spotsAvailable:  INT NOT NULL
-  spotsFilled:     INT DEFAULT 0
-  inviteLinkToken: VARCHAR UNIQUE nullable
-  startTime:       TIMESTAMP NOT NULL
-  endTime:         TIMESTAMP
-  createdAt:       TIMESTAMP
-  updatedAt:       TIMESTAMP
-```
-
-### SessionParticipant
-One row per user per session. Tracks the full lifecycle of a player in a session. This is the source of truth for who is currently in a game.
-
-```
 SessionParticipant
-  id:              INT PRIMARY KEY
-  gameSessionId:   INT FK → GameSession
-  profileId:       INT FK → Profile
-  status:          ENUM(INVITED, JOINED, LEFT, KICKED, DNF)
-  joinedAt:        TIMESTAMP
-  leftAt:          TIMESTAMP nullable
-  paymentStatus:   ENUM(PENDING, PAID, REFUNDED)
-  inviteId:        INT FK → GameInvite nullable  -- null if joined publicly
-  createdAt:       TIMESTAMP
-```
-
-**Key queries powered by this table:**
-- Is this user in an active session? → find row where profileId = X and status = JOINED and session status = INPROGRESS
-- Who is currently in this session? → all rows for gameSessionId where status = JOINED
-- Live headcount → COUNT(*) where status = JOINED
-
-### GameResult
-One record per session. Created when the host logs the winner. Stats do not update until confirmedByAll is true.
-
-```
 GameResult
-  id:              INT PRIMARY KEY
-  gameSessionId:   INT FK → GameSession UNIQUE
-  winnerId:        INT FK → Profile
-  comment:         TEXT nullable
-  confirmedByAll:  BOOLEAN DEFAULT false
-  loggedAt:        TIMESTAMP
-  createdAt:       TIMESTAMP
-```
-
-### PlayerGameRecord
-One row per player per session. Tracks individual result and confirmation status. This is the source of truth for all stat computation.
-
-```
 PlayerGameRecord
-  id:              INT PRIMARY KEY
-  gameSessionId:   INT FK → GameSession
-  profileId:       INT FK → Profile
-  result:          ENUM(WIN, LOSS, DRAW, DNF)
-  confirmed:       BOOLEAN DEFAULT false
-  createdAt:       TIMESTAMP
-```
-
-**Key queries powered by this table:**
-- Profile recent games list → query by profileId, join GameSession for game type, venue, date
-- Win / loss count → COUNT grouped by result
-- Win rate → wins / total games
-- Venue leaderboard → filter by GameSession.location
-- Game type leaderboard → filter by GameSession.type
-- Streak → order by createdAt, count consecutive WINs
-
-### GameInvite
-Used for INVITE_ONLY sessions. Tracks who invited whom and their response.
-
-```
 GameInvite
-  id:                 INT PRIMARY KEY
-  gameSessionId:      INT FK → GameSession
-  invitedById:        INT FK → Profile
-  invitedProfileId:   INT FK → Profile
-  status:             ENUM(PENDING, ACCEPTED, DECLINED)
-  createdAt:          TIMESTAMP
-  respondedAt:        TIMESTAMP nullable
-```
-
-### Friendship
-Tracks friend connections between profiles.
-
-```
 Friendship
-  id:              INT PRIMARY KEY
-  requesterId:     INT FK → Profile
-  addresseeId:     INT FK → Profile
-  status:          ENUM(PENDING, ACCEPTED, BLOCKED)
-  createdAt:       TIMESTAMP
-  updatedAt:       TIMESTAMP
 ```
+
+`SessionParticipant` is the source of truth for who is currently in a session.
+
+`PlayerGameRecord` is the source of truth for finalized player results. `Profile` stores cached aggregate stats.
 
 ---
 
-## Visibility Rules
+## Auth
+
+Phase 1 supports:
+
+- Email/password signup and login
+- Supabase Google OAuth via `POST /api/auth/oauth/supabase`
+- Apple OAuth is optional and not required for Phase 1
+- JWT access token, expiring after 7 days
+- Local logout by clearing Expo SecureStore
+- Profile refresh through `GET /api/auth/me`
+
+There is no backend logout endpoint in Phase 1.
+
+---
+
+## Game Visibility
 
 | Visibility | Who can see it | Who can join |
 |---|---|---|
-| PUBLIC | Everyone, shows on map and search | Anyone |
-| FRIENDS_ONLY | Host's friends only | Host's friends only |
-| INVITE_ONLY | Nobody (hidden from map and search) | Anyone with a valid invite link, or explicitly invited players |
+| PUBLIC | Everyone in discovery | Anyone |
+| FRIENDS_ONLY | Host's accepted friends | Host's accepted friends |
+| INVITE_ONLY | Hidden from discovery | Users with an invite link or explicit invite |
 
-- FRIENDS_ONLY does not require invites — filtered from feed for non-friends, join button checks friendship before allowing
-- INVITE_ONLY sessions generate a random `inviteLinkToken`. The shared link is `boardgamenights://invite/{token}` and the token, not the numeric session ID, grants access.
-- Link-based invite joins do not require friendship with the host. The token proves the host intentionally shared access outside the app.
-- Explicit in-app friend invites still use `GameInvite` rows so invited friends can receive notifications and accept/decline from inside the app.
-- Token-based joins still enforce: valid token, session is `OPEN`, spot is available, user is not the host, user is not already in another active session, and user was not kicked from this session.
-- Whose friends count for FRIENDS_ONLY: host's friends only (can expand later without schema changes)
-
-### Invite Link Flow
-
-```
-1. Host creates or edits a session with visibility = INVITE_ONLY
-   -> Backend creates GameSession.inviteLinkToken using a secure random token
-   -> Host shares boardgamenights://invite/{token}
-
-2. Recipient opens the link
-   -> App routes to /invite/{token}
-   -> If unauthenticated, user is sent through login/signup and returned to the invite
-   -> App fetches GET /api/sessions/invite-link/:token for preview details
-
-3. Recipient taps Join Game
-   -> App calls POST /api/sessions/invite-link/:token/join
-   -> Backend validates token, session state, capacity, and active-session constraints
-   -> SessionParticipant row is created or restored as JOINED
-   -> spotsFilled increments and participant-joined is broadcast
-```
+Invite-only sessions use `inviteLinkToken`, not the numeric session ID. Token-based joins still enforce open session state, capacity, active-session constraints, and kicked-player restrictions.
 
 ---
 
-## Real-Time Architecture (Socket.io)
+## Real-Time Architecture
 
-### Redis
-Used as an in-memory store for active socket connections.
+HTTP endpoints perform mutations. Socket.io is used for room membership and state broadcasts.
 
-```
-active_user:{profileId} → { sessionId, socketId, connectedAt }
-```
-
-Written when user connects via WebSocket. Removed on disconnect. Enables instant "is this user online and in a session" check without hitting the database.
-
-### WebSocket Room Structure
-Each session gets its own room. Users subscribe on join.
+### Rooms
 
 ```
-room: session:{sessionId}
+session:{sessionId}
+user:{profileId}
 ```
 
-### Events
+### Client to Server
 
 ```
-// Server → Clients (broadcast to room)
-session:player_joined       { profileId, name, avatar, totalPlayers, spotsLeft }
-session:player_left         { profileId, name, totalPlayers, spotsLeft }
-session:status_changed      { status: OPEN | INPROGRESS | CLOSED | CANCELLED }
-session:started             { sessionId, startedAt, participants: [] }
-session:end_time_reached    { sessionId }
-session:winner_logged       { winnerId, winnerName }
-session:result_update       { confirmed: X, rejected: X, total: X }
-session:result_finalized    { winnerId, statsUpdated: true }
-
-// Client → Server
-session:join                { sessionId, profileId }
-session:leave               { sessionId, profileId }
-session:confirm_result      { sessionId, profileId, approved: true | false }
+join-session-room           sessionId
+leave-session-room          sessionId
 ```
 
-### Disconnect Grace Period
-When a user's socket drops unexpectedly (not an intentional leave):
-1. Socket disconnects → start 45 second grace period timer in Redis
-2. If user reconnects within window → rejoin room silently, no event broadcast
-3. If timer expires → fire session:player_left, update SessionParticipant.status = LEFT, free the spot
+### Server to Client
+
+```
+invite-received             { inviteId, sessionId, title, type, host, timestamp }
+participant-joined          { sessionId, profileId, timestamp? }
+participant-left            { sessionId, leftProfileId, timestamp }
+participant-kicked          { sessionId, kickedProfileId }
+you-were-kicked             { sessionId }
+session-started             { sessionId, startedAt, participants, timestamp }
+session-closed              { sessionId, timestamp }
+session-cancelled           { sessionId, hostProfileId, timestamp }
+session-all-players-left    { sessionId, timestamp }
+session-host-changed        { sessionId, newHostId, newHostName, previousHostId, timestamp }
+session-winner-logged       { sessionId, winnerId, winnerName, autoConfirmAt, timestamp }
+session-result-update       { sessionId, confirmed, disputed, total, timestamp }
+session-result-finalized    { sessionId, winnerId, winnerName, statsUpdated, timestamp }
+```
 
 ---
 
 ## Start Game Flow
 
 ```
-1. Host taps "Start Game"
-   → Validate at least 2 participants have status = JOINED
-   → GameSession.status = INPROGRESS
-   → GameSession.startTime = now
-   → Broadcast session:status_changed { status: INPROGRESS } to room
-   → Broadcast session:started { sessionId, startedAt, participants: [...] } to room
-   → All players in app see "Game In Progress" state
-   → Session is locked — no new players can join once INPROGRESS
+1. Host starts game
+   -> Backend validates at least 2 JOINED participants
+   -> GameSession.status = INPROGRESS
+   -> GameSession.startTime = now
+   -> Broadcast session-started
+   -> New joins are blocked
 
-2. Session is live
-   → Players can still leave during the game
-   → If a player leaves → SessionParticipant.status = LEFT, result = DNF
-   → Broadcast session:player_left to room
-
-3. End time is reached (based on GameSession.endTime)
-   → Server fires session:end_time_reached to room
-   → Host receives prompt: "End Game" or "Continue"
-   → If Continue → no status change, timer resets, host prompted again later
-   → If End Game → triggers End Game Flow
+2. Player leaves during game
+   -> SessionParticipant.status = LEFT
+   -> spotsFilled decrements
+   -> Leaving before result logging does not create a PlayerGameRecord for that player
+   -> Broadcast participant-left
+   -> If host is the only player left, broadcast session-all-players-left to the host
 ```
 
 ---
@@ -318,100 +123,105 @@ When a user's socket drops unexpectedly (not an intentional leave):
 ## End Game Flow
 
 ```
-1. Host taps "End Game"
-   → GameSession.status = CLOSED
-   → GameSession.endTime = now (if not already set)
-   → Broadcast session:status_changed { status: CLOSED } to room
+1. Host closes game
+   -> GameSession.status = CLOSED
+   -> GameSession.endTime = now if not already set
+   -> Broadcast session-closed
 
-2. Host selects winner and submits
-   → GameResult row created: { winnerId, confirmedByAll: false }
-   → PlayerGameRecord rows created for all participants: { result: WIN | LOSS, confirmed: false }
-   → Broadcast session:winner_logged { winnerId, winnerName } to room
+2. Host logs winner
+   -> GameResult created with autoConfirmAt
+   -> PlayerGameRecord rows created for all JOINED participants
+   -> Host record is pre-confirmed
+   -> Broadcast session-winner-logged
 
-3. Each player receives confirm / dispute UI in app
+3. Non-host players confirm or dispute
+   -> PlayerGameRecord.confirmed = true or disputed = true
+   -> Broadcast session-result-update
 
-4. Player responds
-   → PlayerGameRecord.confirmed = true (or dispute flagged)
-   → Broadcast session:result_update { confirmed: X, rejected: X, total: X }
-
-5. All players confirmed
-   → GameResult.confirmedByAll = true
-   → Profile stats recalculated for all participants:
-       wins++, gamesPlayed++, winRate recalculated, streak updated
-   → Broadcast session:result_finalized { winnerId, statsUpdated: true }
-
-6. Dispute handling — majority rules
-   → If majority confirm → result stands, minority dispute flagged for manual review
-   → Do not block stat update on a single dispute
+4. Result finalizes
+   -> Majority confirmation finalizes immediately when everyone responds
+   -> Pending votes auto-confirm at autoConfirmAt
+   -> GameResult.confirmedByAll = true
+   -> Profile stats recompute for participants
+   -> Broadcast session-result-finalized
 ```
 
 ---
 
 ## Profile Stat Calculation
 
-Stats are cached on Profile for fast queries. Always recompute from PlayerGameRecord on result finalized.
+Stats are cached on `Profile` and recomputed from finalized `PlayerGameRecord` rows.
 
 ```
-wins          = COUNT(*) WHERE profileId = X AND result = WIN
-gamesPlayed   = COUNT(*) WHERE profileId = X
-winRate       = wins / gamesPlayed
-currentStreak = COUNT consecutive WINs ordered by createdAt DESC until first non-WIN
-bestStreak    = MAX streak ever recorded
+wins          = finalized records where result = WIN
+gamesPlayed   = finalized records for the profile
+winRate       = (wins / gamesPlayed) * 100
+currentStreak = consecutive calendar days with finalized games, active only if latest played day is today or yesterday
+bestStreak    = longest day-after-day play streak ever recorded
 ```
+
+`GET /api/auth/me` recalculates stats before returning the current profile so an expired current streak is cleared when the profile refreshes.
 
 ---
 
 ## API Structure
 
 ### Auth
+
 ```
-POST   /api/auth/register
+POST   /api/auth/signup
 POST   /api/auth/login
-POST   /api/auth/google
-POST   /api/auth/apple
-POST   /api/auth/logout
+POST   /api/auth/oauth/supabase
+GET    /api/auth/me
 ```
 
-### GameSession
+### Sessions
+
 ```
-POST   /api/sessions                  -- host a game
-GET    /api/sessions                  -- get nearby games (lat, lng, filters)
-GET    /api/sessions/:id              -- get session detail
-PATCH  /api/sessions/:id/status       -- update session status (host only)
+POST   /api/sessions
+GET    /api/sessions
+GET    /api/sessions/active
+GET    /api/sessions/:id
+PUT    /api/sessions/:id
+PATCH  /api/sessions/:id/status
+GET    /api/sessions/invite-link/:token
+POST   /api/sessions/invite-link/:token/join
+POST   /api/sessions/:id/join
+POST   /api/sessions/:id/leave
+PATCH  /api/sessions/:id/participants/:pid/kick
+PATCH  /api/sessions/:id/transfer-host
+POST   /api/sessions/:id/result
+POST   /api/sessions/:id/confirm
+POST   /api/sessions/:id/invites
 ```
 
-### SessionParticipant
+### Invites
+
 ```
-POST   /api/sessions/:id/join         -- join a session
-GET    /api/sessions/invite-link/:token -- preview an invite-only shared link
-POST   /api/sessions/invite-link/:token/join -- join invite-only session by shared link
-POST   /api/sessions/:id/leave        -- leave a session
-GET    /api/sessions/:id/participants -- get current participants
+GET    /api/invites
+PATCH  /api/invites/:id
+POST   /api/invites/decline-all
 ```
 
-### GameResult
+### Friendship
+
 ```
-POST   /api/sessions/:id/result       -- host logs winner
-POST   /api/sessions/:id/confirm      -- player confirms or disputes result
+GET    /api/friendship
+GET    /api/friendship/search?q=
+GET    /api/friendship/request
+POST   /api/friendship/request
+GET    /api/friendship/profile/:profileId
+GET    /api/friendship/:id
+PATCH  /api/friendship/:id/request
+DELETE /api/friendship/:id
+PATCH  /api/friendship/:id/block
 ```
 
-### GameInvite
-```
-POST   /api/invites                   -- send invite
-PATCH  /api/invites/:id               -- accept or decline
-GET    /api/invites                   -- get my pending invites
-```
+---
 
-### Profile
-```
-GET    /api/profile/:id               -- get profile and stats
-GET    /api/profile/:id/games         -- get recent game history
-```
+## Phase 1 Boundaries
 
-### Friends
-```
-POST   /api/friends/request           -- send friend request
-PATCH  /api/friends/:id               -- accept or decline
-GET    /api/friends                   -- get friend list with online status
-GET    /api/friends/search?q=         -- search by username
-```
+- Leaderboard UI is not Phase 1.
+- Real payments are not Phase 1; payment status is stubbed as paid.
+- User-editable account/profile settings are tracked separately from the core Phase 1 game loop.
+- Profile stats cannot be directly edited by users.
