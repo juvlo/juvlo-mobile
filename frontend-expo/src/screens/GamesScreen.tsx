@@ -1,5 +1,5 @@
 import React, {useState, useMemo} from 'react';
-import {Text, View, ScrollView, Alert} from 'react-native';
+import {Text, View, ScrollView, Alert, StatusBar, useColorScheme} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {useFocusEffect, router} from 'expo-router';
 import {useCallback} from 'react';
@@ -24,6 +24,7 @@ async function parseApiResponse(res: Response) {
 export default function GamesScreen() {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
+  const isDark = useColorScheme() === 'dark';
   const {token} = useAuth();
   const {activeSession, loading, refresh} = useActiveSession();
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
@@ -214,6 +215,10 @@ export default function GamesScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={c.bg}
+      />
       {/* Always-visible page header */}
       <View style={styles.header}>
         <Text style={styles.title}>My Games</Text>

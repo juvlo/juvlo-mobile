@@ -6,8 +6,10 @@ import {
   ScrollView,
   Share,
   StyleSheet,
+  StatusBar,
   Text,
   TextInput,
+  useColorScheme,
   View,
 } from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
@@ -59,7 +61,8 @@ function makeInviteLink(token: string) {
 
 function makeStyles(c: Colors) {
   return StyleSheet.create({
-    container: {flex: 1, backgroundColor: c.bg},
+    container: {flex: 1, backgroundColor: c.surface},
+    body: {flex: 1, backgroundColor: c.bg},
     header: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -305,6 +308,7 @@ function makeStyles(c: Colors) {
 export default function InviteUsersScreen() {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
+  const isDark = useColorScheme() === 'dark';
   const {token} = useAuth();
   const {refresh} = useActiveSession();
   const apiUrl = process.env.EXPO_PUBLIC_API_URL;
@@ -420,6 +424,10 @@ export default function InviteUsersScreen() {
   if (loading) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+        <StatusBar
+          barStyle={isDark ? 'light-content' : 'dark-content'}
+          backgroundColor={c.surface}
+        />
         <ActivityIndicator style={{flex: 1}} color={c.accent} size="large" />
       </SafeAreaView>
     );
@@ -427,6 +435,10 @@ export default function InviteUsersScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={c.surface}
+      />
       <View style={styles.header}>
         <Pressable style={styles.iconBtn} onPress={() => router.replace('/(tabs)/games')}>
           <Ionicons name="chevron-back" size={20} color={c.text} />
@@ -437,113 +449,115 @@ export default function InviteUsersScreen() {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {session && (
-          <View style={styles.summaryCard}>
-            <View style={styles.badge}>
-              <Ionicons name="lock-closed-outline" size={12} color={c.accent} />
-              <Text style={styles.badgeText}>Invite Only</Text>
+      <View style={styles.body}>
+        <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+          {session && (
+            <View style={styles.summaryCard}>
+              <View style={styles.badge}>
+                <Ionicons name="lock-closed-outline" size={12} color={c.accent} />
+                <Text style={styles.badgeText}>Invite Only</Text>
+              </View>
+              <Text style={styles.sessionTitle}>{session.title}</Text>
+              <Text style={styles.sessionSub}>{session.type}</Text>
+              <View style={styles.metaGrid}>
+                <View style={styles.metaRow}>
+                  <Ionicons name="calendar-outline" size={15} color={c.muted} />
+                  <Text style={styles.metaText}>{formatTime(session.startTime)}</Text>
+                </View>
+                <View style={styles.metaRow}>
+                  <Ionicons name="location-outline" size={15} color={c.muted} />
+                  <Text style={styles.metaText} numberOfLines={1}>{session.location}</Text>
+                </View>
+                <View style={styles.metaRow}>
+                  <Ionicons name="people-outline" size={15} color={c.muted} />
+                  <Text style={styles.metaText}>
+                    {session.spotsFilled}/{session.spotsAvailable} players
+                  </Text>
+                </View>
+                <View style={styles.metaRow}>
+                  <Ionicons name="cash-outline" size={15} color={c.muted} />
+                  <Text style={styles.metaText}>{session.price > 0 ? `$${session.price}` : 'Free'}</Text>
+                </View>
+              </View>
             </View>
-            <Text style={styles.sessionTitle}>{session.title}</Text>
-            <Text style={styles.sessionSub}>{session.type}</Text>
-            <View style={styles.metaGrid}>
-              <View style={styles.metaRow}>
-                <Ionicons name="calendar-outline" size={15} color={c.muted} />
-                <Text style={styles.metaText}>{formatTime(session.startTime)}</Text>
+          )}
+
+          <View>
+            <Text style={styles.sectionTitle}>Friends</Text>
+            <View style={styles.searchBox}>
+              <Ionicons name="search-outline" size={18} color={c.muted} />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Search friends"
+                placeholderTextColor={c.muted}
+                value={query}
+                onChangeText={setQuery}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+            </View>
+          </View>
+
+          <View style={styles.friendList}>
+            {filteredFriends.length === 0 ? (
+              <View style={styles.empty}>
+                <Ionicons name="people-outline" size={34} color={c.muted} />
+                <Text style={styles.emptyText}>No friends found.</Text>
               </View>
-              <View style={styles.metaRow}>
-                <Ionicons name="location-outline" size={15} color={c.muted} />
-                <Text style={styles.metaText} numberOfLines={1}>{session.location}</Text>
-              </View>
-              <View style={styles.metaRow}>
-                <Ionicons name="people-outline" size={15} color={c.muted} />
-                <Text style={styles.metaText}>
-                  {session.spotsFilled}/{session.spotsAvailable} players
+            ) : (
+              filteredFriends.map(({friend}) => {
+                const selected = selectedIds.has(friend.id);
+                return (
+                  <Pressable
+                    key={friend.id}
+                    style={[styles.friendRow, selected && styles.friendRowSelected]}
+                    onPress={() => toggleFriend(friend.id)}>
+                    <View style={styles.avatar}>
+                      <Text style={styles.avatarText}>{friend.userName[0]?.toUpperCase() ?? '?'}</Text>
+                    </View>
+                    <View style={styles.friendInfo}>
+                      <Text style={styles.friendName}>{friend.userName}</Text>
+                      <Text style={styles.friendSub}>
+                        {friend.gamesPlayed} games - {Math.round(friend.winRate * 100)}% win rate
+                      </Text>
+                    </View>
+                    <View style={[styles.checkCircle, selected && styles.checkCircleSelected]}>
+                      {selected && <Ionicons name="checkmark" size={18} color={c.white} />}
+                    </View>
+                  </Pressable>
+                );
+              })
+            )}
+          </View>
+        </ScrollView>
+
+        <View style={styles.bottomBar}>
+          <View style={styles.shareRow}>
+            <Pressable style={styles.secondaryBtn} onPress={copyLink}>
+              <Ionicons name="copy-outline" size={17} color={c.text2} />
+              <Text style={styles.secondaryText}>Copy URL</Text>
+            </Pressable>
+            <Pressable style={styles.secondaryBtn} onPress={shareLink}>
+              <Ionicons name="share-social-outline" size={17} color={c.text2} />
+              <Text style={styles.secondaryText}>Share URL</Text>
+            </Pressable>
+          </View>
+          <Pressable
+            style={[styles.primaryBtn, submitting && styles.primaryBtnDisabled]}
+            disabled={submitting}
+            onPress={selectedIds.size > 0 ? sendInvites : continueToGame}>
+            {submitting ? (
+              <ActivityIndicator color={c.white} />
+            ) : (
+              <>
+                <Ionicons name={selectedIds.size > 0 ? 'send-outline' : 'arrow-forward-outline'} size={18} color={c.white} />
+                <Text style={styles.primaryText}>
+                  {selectedIds.size > 0 ? `Send Invites (${selectedIds.size})` : 'Continue to Game'}
                 </Text>
-              </View>
-              <View style={styles.metaRow}>
-                <Ionicons name="cash-outline" size={15} color={c.muted} />
-                <Text style={styles.metaText}>{session.price > 0 ? `$${session.price}` : 'Free'}</Text>
-              </View>
-            </View>
-          </View>
-        )}
-
-        <View>
-          <Text style={styles.sectionTitle}>Friends</Text>
-          <View style={styles.searchBox}>
-            <Ionicons name="search-outline" size={18} color={c.muted} />
-            <TextInput
-              style={styles.searchInput}
-              placeholder="Search friends"
-              placeholderTextColor={c.muted}
-              value={query}
-              onChangeText={setQuery}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </View>
-        </View>
-
-        <View style={styles.friendList}>
-          {filteredFriends.length === 0 ? (
-            <View style={styles.empty}>
-              <Ionicons name="people-outline" size={34} color={c.muted} />
-              <Text style={styles.emptyText}>No friends found.</Text>
-            </View>
-          ) : (
-            filteredFriends.map(({friend}) => {
-              const selected = selectedIds.has(friend.id);
-              return (
-                <Pressable
-                  key={friend.id}
-                  style={[styles.friendRow, selected && styles.friendRowSelected]}
-                  onPress={() => toggleFriend(friend.id)}>
-                  <View style={styles.avatar}>
-                    <Text style={styles.avatarText}>{friend.userName[0]?.toUpperCase() ?? '?'}</Text>
-                  </View>
-                  <View style={styles.friendInfo}>
-                    <Text style={styles.friendName}>{friend.userName}</Text>
-                    <Text style={styles.friendSub}>
-                      {friend.gamesPlayed} games - {Math.round(friend.winRate * 100)}% win rate
-                    </Text>
-                  </View>
-                  <View style={[styles.checkCircle, selected && styles.checkCircleSelected]}>
-                    {selected && <Ionicons name="checkmark" size={18} color={c.white} />}
-                  </View>
-                </Pressable>
-              );
-            })
-          )}
-        </View>
-      </ScrollView>
-
-      <View style={styles.bottomBar}>
-        <View style={styles.shareRow}>
-          <Pressable style={styles.secondaryBtn} onPress={copyLink}>
-            <Ionicons name="copy-outline" size={17} color={c.text2} />
-            <Text style={styles.secondaryText}>Copy URL</Text>
-          </Pressable>
-          <Pressable style={styles.secondaryBtn} onPress={shareLink}>
-            <Ionicons name="share-social-outline" size={17} color={c.text2} />
-            <Text style={styles.secondaryText}>Share URL</Text>
+              </>
+            )}
           </Pressable>
         </View>
-        <Pressable
-          style={[styles.primaryBtn, submitting && styles.primaryBtnDisabled]}
-          disabled={submitting}
-          onPress={selectedIds.size > 0 ? sendInvites : continueToGame}>
-          {submitting ? (
-            <ActivityIndicator color={c.white} />
-          ) : (
-            <>
-              <Ionicons name={selectedIds.size > 0 ? 'send-outline' : 'arrow-forward-outline'} size={18} color={c.white} />
-              <Text style={styles.primaryText}>
-                {selectedIds.size > 0 ? `Send Invites (${selectedIds.size})` : 'Continue to Game'}
-              </Text>
-            </>
-          )}
-        </Pressable>
       </View>
     </SafeAreaView>
   );

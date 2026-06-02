@@ -6,19 +6,20 @@ import { AuthProvider, useAuth } from '../src/context/AuthContext';
 import { LocationProvider } from '../src/context/LocationContext';
 import { ActiveSessionProvider } from '../src/context/ActiveSessionContext';
 import { SocketProvider } from '../src/context/SocketContext';
-import { colors } from '../src/theme';
+import { colors, darkColors, useColors } from '../src/theme';
 
 function RootStack() {
   const {isAuthenticated, isLoading} = useAuth();
   const isDark = useColorScheme() === 'dark';
+  const c = useColors();
 
   return (
     <>
-      <StatusBar style={isDark ? 'light' : 'dark'} />
+      <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={c.bg} />
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: colors.bg },
+          contentStyle: { backgroundColor: c.bg },
         }}>
         <Stack.Screen name="invite/[token]" />
 
@@ -43,8 +44,11 @@ function RootStack() {
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({ FredokaOne_400Regular });
+  const isDark = useColorScheme() === 'dark';
 
-  if (!fontsLoaded) return <View style={{ flex: 1, backgroundColor: colors.bg }} />;
+  if (!fontsLoaded) {
+    return <View style={{ flex: 1, backgroundColor: isDark ? darkColors.bg : colors.bg }} />;
+  }
 
   return (
     <AuthProvider>

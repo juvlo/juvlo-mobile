@@ -111,12 +111,8 @@ const loginWithDefaultAuth = async ({ email, password }) => {
         include: { profile: true }
     });
 
-    if (!account) {
+    if (!account || !account.password ) {
         return { status: 401, data: { message: "Invalid email or password" } };
-    }
-
-    if (!account.password) {
-        return { status: 401, data: { message: "This account uses OAuth. Please sign in with Google or Apple." } };
     }
 
     const passwordMatch = await bcrypt.compare(password, account.password);
