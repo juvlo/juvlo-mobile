@@ -156,3 +156,17 @@ Features and infrastructure that are intentionally deferred during Phase 1 devel
 - App Store Connect and Google Play Console accounts set up
 - Privacy policy and terms of service (required by both stores)
 - Apple Developer Program enrollment ($99/yr) and Google Play enrollment ($25 one-time)
+
+---
+
+## 13. User Profile Cache Strategy
+
+**Current state:** The mobile app persists the authenticated account/profile in secure local storage with a 5-minute local TTL timestamp. The Profile screen refreshes from `GET /api/auth/me` when opened, and the manual refresh button force-refreshes and rewrites the local cache. This is enough for Phase 1, but there is no production-grade cache invalidation strategy for profile data across devices.
+
+**What needs to be built:**
+- Confirm or tune the production TTL for cached profile data across app sessions
+- Invalidate profile cache when stats change after result finalization
+- Invalidate profile cache when profile settings are added and edited
+- Consider a Redis-backed profile cache once Redis is provisioned, with explicit invalidation on profile/stat mutations
+
+**Dependency:** Redis from gap #4 if backend-side profile caching is introduced.

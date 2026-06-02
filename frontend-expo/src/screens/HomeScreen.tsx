@@ -23,6 +23,7 @@ import GameDetailSheet, {SessionDetail} from '../components/HomeScreen/GameDetai
 import HomeActiveCard from '../components/HomeScreen/HomeActiveCard';
 
 const MIN_SKELETON_LOADING_MS = 1500;
+const PIN_TRACKING_SETTLE_MS = 250;
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -332,11 +333,68 @@ interface MapViewProps {
   onOpenDetail: (s: Session) => void;
 }
 
+type DiscoveryMapPinProps = {
+  session: Session;
+  isSelected: boolean;
+  styles: ReturnType<typeof makeStyles>;
+  onSelectPin: (s: Session) => void;
+};
+
+const DiscoveryMapPin = React.memo(function DiscoveryMapPin({
+  session,
+  isSelected,
+  styles,
+  onSelectPin,
+}: DiscoveryMapPinProps) {
+  const [tracksViewChanges, setTracksViewChanges] = useState(true);
+  const priceLabel = session.price === 0 ? 'Free' : `$${session.price}`;
+  const coordinate = useMemo(
+    () => ({latitude: session.latitude!, longitude: session.longitude!}),
+    [session.latitude, session.longitude],
+  );
+
+  useEffect(() => {
+    setTracksViewChanges(true);
+    const timeout = setTimeout(() => setTracksViewChanges(false), PIN_TRACKING_SETTLE_MS);
+    return () => clearTimeout(timeout);
+  }, [isSelected, priceLabel, styles]);
+
+  return (
+    <Marker
+      key={session.id}
+      identifier={`game-${session.id}`}
+      tappable
+      anchor={{x: 0.5, y: 1}}
+      zIndex={isSelected ? 10 : 1}
+      tracksViewChanges={tracksViewChanges}
+      coordinate={coordinate}
+      onPress={(event) => {
+        event.stopPropagation?.();
+        onSelectPin(session);
+      }}>
+      <View style={styles.mapPin}>
+        <View style={[styles.mapGamePin, isSelected && styles.mapGamePinSelected]}>
+          <Text style={[styles.mapGamePinText, isSelected && styles.mapGamePinTextSelected]}>
+            {priceLabel}
+          </Text>
+        </View>
+        <View
+          style={[
+            styles.mapPinArrow,
+            isSelected ? styles.mapPinArrowSelected : styles.mapPinArrowUnselected,
+          ]}
+        />
+      </View>
+    </Marker>
+  );
+});
+
 function DiscoveryMapView({sessions, loading, selectedId, userCoords, onSelectPin, onOpenDetail}: MapViewProps) {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
   const mappedSessions = sessions.filter(
-    s => typeof s.latitude === 'number' && typeof s.longitude === 'number',
+    s => typeof s.latitude === 'number' && Number.isFinite(s.latitude) &&
+      typeof s.longitude === 'number' && Number.isFinite(s.longitude),
   );
   const selectedSession = sessions.find(s => s.id === selectedId) ?? null;
   const firstSession = mappedSessions[0];
@@ -364,25 +422,15 @@ function DiscoveryMapView({sessions, loading, selectedId, userCoords, onSelectPi
             showsUserLocation={!!userCoords}
             showsMyLocationButton
             onPress={handleMapPress}>
-            {mappedSessions.map((s) => {
-            const isSelected = s.id === selectedId;
-            return (
-              <Marker
+            {mappedSessions.map((s) => (
+              <DiscoveryMapPin
                 key={s.id}
-                tappable
-                coordinate={{latitude: s.latitude!, longitude: s.longitude!}}
-                onPress={(event) => {
-                  event.stopPropagation?.();
-                  onSelectPin(s);
-                }}>
-                <View style={[styles.mapGamePin, isSelected && styles.mapGamePinSelected]}>
-                  <Text style={[styles.mapGamePinText, isSelected && styles.mapGamePinTextSelected]}>
-                    {s.price === 0 ? 'Free' : `$${s.price}`}
-                  </Text>
-                </View>
-              </Marker>
-            );
-          })}
+                session={s}
+                isSelected={s.id === selectedId}
+                styles={styles}
+                onSelectPin={onSelectPin}
+              />
+            ))}
           </MapView>
 
           {mappedSessions.length === 0 && (

@@ -46,6 +46,16 @@ const registerWithDefaultAuth = async (req, res) => {
     }
 }
 
+const getCurrentUser = async (req, res) => {
+    try {
+        const result = await authService.getCurrentUser(req.user.accountId);
+        res.status(result.status).json(result.data);
+    } catch (error) {
+        console.error("Current user fetch error:", error);
+        res.status(500).json({ message: "Internal server error" });
+    }
+}
+
 export {
     loginWithApple,
     loginWithGoogle,
@@ -53,5 +63,6 @@ export {
     registerWithApple,
     loginWithSupabaseOAuth,
     loginWithDefaultAuth,
-    registerWithDefaultAuth
+    registerWithDefaultAuth,
+    getCurrentUser,
 }

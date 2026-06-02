@@ -8,8 +8,10 @@ import {
     registerWithApple,
     loginWithSupabaseOAuth,
     loginWithDefaultAuth,
-    registerWithDefaultAuth
+    registerWithDefaultAuth,
+    getCurrentUser,
 } from '../controllers/AuthController.js'
+import jwtAuthFilter from '../middleware/jwtAuthFilter.js';
 
 // auth routes (apple, google, username & password)
 authRouter.post("/login/google", loginWithGoogle);
@@ -19,6 +21,7 @@ authRouter.post("/register/apple", registerWithApple);
 authRouter.post("/oauth/supabase", loginWithSupabaseOAuth);
 authRouter.post("/signup", registerWithDefaultAuth);
 authRouter.post("/login", loginWithDefaultAuth);
+authRouter.get("/me", jwtAuthFilter, getCurrentUser);
 
 
 export default authRouter;

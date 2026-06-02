@@ -19,6 +19,10 @@ function makeStyles(c: Colors) {
   return StyleSheet.create({
     container: {
       flex: 1,
+      backgroundColor: c.surface,
+    },
+    screenBody: {
+      flex: 1,
       backgroundColor: c.bg,
     },
     header: {
@@ -27,8 +31,6 @@ function makeStyles(c: Colors) {
       justifyContent: 'space-between',
       paddingHorizontal: 20,
       paddingVertical: 14,
-      borderBottomWidth: 1,
-      borderBottomColor: c.border,
       backgroundColor: c.surface,
     },
     backBtn: {
@@ -286,7 +288,7 @@ export default function ConfirmResultScreen() {
           </Pressable>
           <View style={styles.headerSpacer} />
         </View>
-        <View style={styles.waitingContainer}>
+        <View style={[styles.waitingContainer, styles.screenBody]}>
           <Ionicons name="hourglass-outline" size={48} color={c.muted} />
           <Text style={styles.waitingTitle}>Game Ended</Text>
           <Text style={styles.waitingText}>
@@ -351,7 +353,10 @@ export default function ConfirmResultScreen() {
         <View style={styles.headerSpacer} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.screenBody}
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}>
         {/* Winner announcement card */}
         <View style={styles.winnerCard}>
           <Text style={styles.trophyEmoji}>🏆</Text>

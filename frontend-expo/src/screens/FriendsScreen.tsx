@@ -731,7 +731,7 @@ function ProfileCard({
   styles: ReturnType<typeof makeStyles>;
   c: Colors;
 }) {
-  const winPct = Math.round(profile.winRate * 100);
+  const winPct = Math.round(profile.winRate);
   return (
     <View style={styles.card}>
       <View style={styles.avatar}>
@@ -814,7 +814,7 @@ function FriendCard({
   styles: ReturnType<typeof makeStyles>;
   c: Colors;
 }) {
-  const winPct = Math.round(friend.winRate * 100);
+  const winPct = Math.round(friend.winRate);
   return (
     <Pressable
       style={({pressed}) => [styles.card, pressed && styles.cardPressed]}
@@ -848,7 +848,7 @@ function RequestCard({
   styles: ReturnType<typeof makeStyles>;
   c: Colors;
 }) {
-  const winPct = Math.round(request.requester.winRate * 100);
+  const winPct = Math.round(request.requester.winRate);
   return (
     <View style={styles.card}>
       <View style={styles.avatar}>
