@@ -175,7 +175,7 @@ export default function FriendProfileScreen({profileId, friendshipId}: Props) {
     );
   }
 
-  const winPct = Math.round(profile.winRate * 100);
+  const winPct = Math.round(profile.winRate);
   const initial = profile.userName[0]?.toUpperCase() ?? '?';
 
   return (

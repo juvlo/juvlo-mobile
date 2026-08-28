@@ -2,6 +2,7 @@ import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { recalculateStats } from './liveSessionService.js';
 
 const adapter = new PrismaPg(process.env.DATABASE_URL);
 const prisma = new PrismaClient({ adapter });
@@ -9,6 +10,25 @@ const prisma = new PrismaClient({ adapter });
 const JWT_SECRET = process.env.JWT_SECRET;
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const SUPABASE_AUTH_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_PUBLISHABLE_KEY;
+
+const buildAccountProfilePayload = (account) => ({
+    account: {
+        id: account.id,
+        firstName: account.firstName,
+        lastName: account.lastName,
+        email: account.email,
+    },
+    profile: account.profile ? {
+        id: account.profile.id,
+        userName: account.profile.userName,
+        wins: account.profile.wins,
+        gamesPlayed: account.profile.gamesPlayed,
+        winRate: account.profile.winRate,
+        bestStreak: account.profile.bestStreak,
+        currentStreak: account.profile.currentStreak,
+        createdAt: account.profile.createdAt,
+    } : null
+});
 
 const buildAuthPayload = (account) => {
     const token = jwt.sign(
@@ -20,21 +40,7 @@ const buildAuthPayload = (account) => {
     return {
         message: "Login successful",
         token,
-        account: {
-            id: account.id,
-            firstName: account.firstName,
-            lastName: account.lastName,
-            email: account.email,
-        },
-        profile: account.profile ? {
-            id: account.profile.id,
-            userName: account.profile.userName,
-            wins: account.profile.wins,
-            gamesPlayed: account.profile.gamesPlayed,
-            winRate: account.profile.winRate,
-            bestStreak: account.profile.bestStreak,
-            currentStreak: account.profile.currentStreak,
-        } : null
+        ...buildAccountProfilePayload(account),
     };
 };
 
@@ -246,8 +252,38 @@ const registerWithDefaultAuth = async ({ firstName, lastName, userName, email, p
     return { status: 201, data: { message: "Account created successfully" } };
 };
 
+const getCurrentUser = async (accountId) => {
+    if (!accountId) {
+        return { status: 401, data: { message: "Missing account ID" } };
+    }
+
+    const existingAccount = await prisma.account.findUnique({
+        where: { id: accountId },
+        include: { profile: true },
+    });
+
+    if (!existingAccount) {
+        return { status: 404, data: { message: "Account not found" } };
+    }
+
+    if (existingAccount.profile?.id) {
+        await recalculateStats(existingAccount.profile.id);
+    }
+
+    const account = await prisma.account.findUnique({
+        where: { id: accountId },
+        include: { profile: true },
+    });
+
+    return {
+        status: 200,
+        data: buildAccountProfilePayload(account),
+    };
+};
+
 export {
     loginWithDefaultAuth,
     registerWithDefaultAuth,
     loginWithSupabaseOAuth,
+    getCurrentUser,
 };

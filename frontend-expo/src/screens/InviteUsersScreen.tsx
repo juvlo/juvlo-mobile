@@ -518,7 +518,7 @@ export default function InviteUsersScreen() {
                     <View style={styles.friendInfo}>
                       <Text style={styles.friendName}>{friend.userName}</Text>
                       <Text style={styles.friendSub}>
-                        {friend.gamesPlayed} games - {Math.round(friend.winRate * 100)}% win rate
+                        {friend.gamesPlayed} games - {Math.round(friend.winRate)}% win rate
                       </Text>
                     </View>
                     <View style={[styles.checkCircle, selected && styles.checkCircleSelected]}>

@@ -23,7 +23,8 @@ function getStatus(
 
 function makeStyles(c: Colors) {
   return StyleSheet.create({
-    container: {flex: 1, backgroundColor: c.bg},
+    container: {flex: 1, backgroundColor: c.surface},
+    screenBody: {flex: 1, backgroundColor: c.bg},
     loader: {flex: 1},
 
     // Header
@@ -33,8 +34,6 @@ function makeStyles(c: Colors) {
       justifyContent: 'space-between',
       paddingHorizontal: 20,
       paddingVertical: 14,
-      borderBottomWidth: 1,
-      borderBottomColor: c.border,
       backgroundColor: c.surface,
     },
     backBtn: {
@@ -318,7 +317,10 @@ export default function ResultStatusScreen() {
         <View style={styles.headerSpacer} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.screenBody}
+        contentContainerStyle={styles.scroll}
+        showsVerticalScrollIndicator={false}>
         {/* Winner card */}
         <View style={styles.winnerCard}>
           <View style={styles.winnerTop}>

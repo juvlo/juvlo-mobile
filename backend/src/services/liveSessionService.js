@@ -1,39 +1,81 @@
 import { getIo } from '../socket/io.js';
 import { prisma } from '../utils/sessionHelpers.js';
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const utcDayIndex = (date) => {
+    const d = new Date(date);
+    return Math.floor(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) / DAY_MS);
+};
+
+const getPlayedDay = (record) => utcDayIndex(record.gameSession?.startTime ?? record.createdAt);
+
+const calculatePlayStreaks = (records, now = new Date()) => {
+    const playedDays = [...new Set(records.map(getPlayedDay))].sort((a, b) => b - a);
+    if (playedDays.length === 0) return { currentStreak: 0, bestStreak: 0 };
+
+    let bestStreak = 1;
+    let run = 1;
+    for (let i = 1; i < playedDays.length; i++) {
+        if (playedDays[i - 1] - playedDays[i] === 1) {
+            run++;
+        } else {
+            run = 1;
+        }
+        bestStreak = Math.max(bestStreak, run);
+    }
+
+    const today = utcDayIndex(now);
+    const latestPlayedDay = playedDays[0];
+    let currentStreak = 0;
+    if (today - latestPlayedDay <= 1) {
+        currentStreak = 1;
+        for (let i = 1; i < playedDays.length; i++) {
+            if (playedDays[i - 1] - playedDays[i] !== 1) break;
+            currentStreak++;
+        }
+    }
+
+    return {
+        currentStreak,
+        bestStreak: Math.max(bestStreak, currentStreak),
+    };
+};
+
 // Always recomputes all stats from scratch rather than incrementing cached values.
 // This is intentionally safe-but-slow: it prevents drift if a record is ever corrected
 // and keeps the logic simple since we don't have high write volume.
-// Records are ordered DESC so the currentStreak loop can stop at the first non-WIN.
+// Streaks are play streaks: one streak day per calendar day with a finalized game.
+// A current streak is active only if the latest played day is today or yesterday.
 const recalculateStats = async (profileId) => {
     const records = await prisma.playerGameRecord.findMany({
-        where: { profileId },
-        orderBy: { createdAt: 'desc' },
+        where: {
+            profileId,
+            gameSession: { gameResult: { confirmedByAll: true } },
+        },
+        include: { gameSession: { select: { startTime: true } } },
+        orderBy: { gameSession: { startTime: 'desc' } },
     });
 
     const gamesPlayed = records.length;
     const wins = records.filter(r => r.result === 'WIN').length;
-    const winRate = gamesPlayed > 0 ? wins / gamesPlayed : 0;
+    const winRate = gamesPlayed > 0 ? (wins / gamesPlayed) * 100 : 0;
 
-    let currentStreak = 0;
-    for (const r of records) {
-        if (r.result === 'WIN') currentStreak++;
-        else break;
-    }
-
-    // bestStreak requires a forward pass (oldest → newest) to find the longest run
-    const allStreaks = [];
-    let streak = 0;
-    for (const r of [...records].reverse()) {
-        if (r.result === 'WIN') { streak++; allStreaks.push(streak); }
-        else streak = 0;
-    }
-    const bestStreak = allStreaks.length > 0 ? Math.max(...allStreaks) : 0;
+    const { currentStreak, bestStreak } = calculatePlayStreaks(records);
 
     await prisma.profile.update({
         where: { id: profileId },
         data: { gamesPlayed, wins, winRate, currentStreak, bestStreak },
     });
+};
+
+const finalizeResultAndRecalculateStats = async (sessionId, records) => {
+    await prisma.gameResult.update({
+        where: { gameSessionId: sessionId },
+        data: { confirmedByAll: true },
+    });
+
+    await Promise.all(records.map(r => recalculateStats(r.profileId)));
 };
 
 // Creates the GameResult and one PlayerGameRecord per JOINED participant in a single
@@ -132,12 +174,7 @@ const autoConfirmPending = async (sessionId) => {
             include: { winner: { select: { id: true, userName: true } } },
         });
 
-        await Promise.all(allRecords.map(r => recalculateStats(r.profileId)));
-
-        await prisma.gameResult.update({
-            where: { gameSessionId: sessionId },
-            data: { confirmedByAll: true },
-        });
+        await finalizeResultAndRecalculateStats(sessionId, allRecords);
 
         io?.to(`session:${sessionId}`).emit('session-result-finalized', {
             sessionId,
@@ -192,12 +229,7 @@ const confirmResult = async (sessionId, profileId, approved) => {
             include: { winner: { select: { id: true, userName: true } } },
         });
 
-        await Promise.all(allRecords.map(r => recalculateStats(r.profileId)));
-
-        await prisma.gameResult.update({
-            where: { gameSessionId: sessionId },
-            data: { confirmedByAll: true },
-        });
+        await finalizeResultAndRecalculateStats(sessionId, allRecords);
 
         io?.to(`session:${sessionId}`).emit('session-result-finalized', {
             sessionId,
@@ -211,4 +243,4 @@ const confirmResult = async (sessionId, profileId, approved) => {
     return { status: 200, data: { message: approved ? 'Result confirmed' : 'Result disputed' } };
 };
 
-export { logResult, confirmResult };
+export { logResult, confirmResult, recalculateStats };

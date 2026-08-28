@@ -1,9 +1,22 @@
-import React, {useEffect, useMemo, useRef} from 'react';
-import {Alert, Animated, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
+import React, {useCallback, useEffect, useMemo, useRef} from 'react';
+import {ActivityIndicator, Alert, Animated, Pressable, ScrollView, StyleSheet, Text, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
+import {useFocusEffect} from 'expo-router';
 import {Ionicons} from '@expo/vector-icons';
 import {useAuth} from '../context/AuthContext';
 import {useColors, Colors, fonts, fontSizes, spacing} from '../theme';
+
+const NEW_PLAYER_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+function isNewPlayer(createdAt?: string) {
+  if (!createdAt) return false;
+
+  const createdAtMs = new Date(createdAt).getTime();
+  if (!Number.isFinite(createdAtMs)) return false;
+
+  const ageMs = Date.now() - createdAtMs;
+  return ageMs >= 0 && ageMs <= NEW_PLAYER_WINDOW_MS;
+}
 
 // ── Styles ────────────────────────────────────────────────────────────────────
 
@@ -26,6 +39,24 @@ function makeStyles(c: Colors) {
       fontWeight: '800',
       color: c.text,
       fontFamily: fonts.sans,
+    },
+    headerActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+    },
+    refreshBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: c.bg2,
+      borderWidth: 1,
+      borderColor: c.border,
+    },
+    refreshBtnDisabled: {
+      opacity: 0.6,
     },
     signOutBtn: {paddingHorizontal: 4, paddingVertical: 4},
     signOutText: {
@@ -300,7 +331,8 @@ function StatBox({
 export default function ProfileScreen() {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
-  const {account, profile, logout} = useAuth();
+  const {account, profile, logout, refreshProfile} = useAuth();
+  const [refreshingProfile, setRefreshingProfile] = React.useState(false);
 
   const isLoaded = !!profile;
 
@@ -313,6 +345,29 @@ export default function ProfileScreen() {
   const winRate = profile?.winRate ?? 0;
   const bestStreak = profile?.bestStreak ?? 0;
   const currentStreak = profile?.currentStreak ?? 0;
+  const showNewPlayerBadge = isNewPlayer(profile?.createdAt);
+
+  useFocusEffect(
+    useCallback(() => {
+      refreshProfile({force: true}).catch((error) => {
+        console.error('Failed to refresh profile:', error);
+      });
+    }, [refreshProfile]),
+  );
+
+  const handleRefreshProfile = useCallback(async () => {
+    if (refreshingProfile) return;
+
+    setRefreshingProfile(true);
+    try {
+      await refreshProfile({force: true});
+    } catch (error) {
+      console.error('Failed to refresh profile:', error);
+      Alert.alert('Refresh Failed', 'Could not refresh your profile. Please try again.');
+    } finally {
+      setRefreshingProfile(false);
+    }
+  }, [refreshProfile, refreshingProfile]);
 
   const handleSignOut = () => {
     Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
@@ -328,9 +383,22 @@ export default function ProfileScreen() {
         {/* Header */}
         <View style={styles.header}>
           <Text style={styles.title}>Profile</Text>
-          <Pressable style={styles.signOutBtn} onPress={handleSignOut}>
-            <Text style={styles.signOutText}>Sign Out</Text>
-          </Pressable>
+          <View style={styles.headerActions}>
+            <Pressable
+              accessibilityLabel="Refresh profile"
+              style={[styles.refreshBtn, refreshingProfile && styles.refreshBtnDisabled]}
+              disabled={refreshingProfile}
+              onPress={handleRefreshProfile}>
+              {refreshingProfile ? (
+                <ActivityIndicator size="small" color={c.accent} />
+              ) : (
+                <Ionicons name="refresh" size={18} color={c.accent} />
+              )}
+            </Pressable>
+            <Pressable style={styles.signOutBtn} onPress={handleSignOut}>
+              <Text style={styles.signOutText}>Sign Out</Text>
+            </Pressable>
+          </View>
         </View>
 
         {!isLoaded ? (
@@ -345,13 +413,12 @@ export default function ProfileScreen() {
               <Text style={styles.heroName}>{displayName}</Text>
               <Text style={styles.heroHandle}>{handle}</Text>
 
-              {/* Rank / streak badge */}
-              <View style={styles.rankBadge}>
-                <Ionicons name="trophy" size={15} color={c.accent} />
-                <Text style={styles.rankBadgeText}>
-                  {wins > 0 ? `${wins} ${wins === 1 ? 'Win' : 'Wins'}` : 'New Player'}
-                </Text>
-              </View>
+              {showNewPlayerBadge && (
+                <View style={styles.rankBadge}>
+                  <Ionicons name="sparkles" size={15} color={c.accent} />
+                  <Text style={styles.rankBadgeText}>New Player</Text>
+                </View>
+              )}
             </View>
 
             {/* Stats */}

@@ -1,8 +1,8 @@
-import React from 'react';
+import React, {useMemo} from 'react';
 import {Text, View, Pressable} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
-import {colors} from '../../theme';
-import {styles} from '../../screens/styles/HostScreenStyles';
+import {useColors} from '../../theme';
+import {makeStyles} from '../../screens/styles/HostScreenStyles';
 
 interface ErrorStateProps {
   error: string;
@@ -10,6 +10,9 @@ interface ErrorStateProps {
 }
 
 export default function ErrorState({error, onRetry}: ErrorStateProps) {
+  const c = useColors();
+  const styles = useMemo(() => makeStyles(c), [c]);
+
   return (
     <SafeAreaView style={styles.container} edges={['top']}>
       <View style={styles.header}>

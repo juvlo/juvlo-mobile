@@ -31,8 +31,8 @@ No test runner or linter is configured yet.
 
 ### Stack
 - **Frontend:** React Native with Expo SDK 54, Expo Router (file-based routing), TypeScript, React 19
-- **Backend:** Node.js (ES modules), Express 5, Prisma 7 (ORM), PostgreSQL, JWT + bcrypt
-- **Planned (not yet implemented):** Socket.io (real-time), Redis (active user tracking), Stripe (payments)
+- **Backend:** Node.js (ES modules), Express 5, Prisma 7 (ORM), PostgreSQL, JWT + bcrypt, Socket.io
+- **Deferred:** Redis active user tracking, real payment processing
 
 ### Backend Structure (`/backend`)
 - `server.js` — Entry point; registers Express middleware, mounts routes
@@ -94,6 +94,6 @@ Session status state machine: `OPEN → INPROGRESS → CLOSED` or any state `→
 
 ## Current Development Phase
 
-Phase 1 MVP. Implemented: auth, game session CRUD, participant tracking, basic screens. Not yet implemented: WebSocket events, session join/leave endpoints, game result logging, friends, invites, leaderboards, OAuth (Google/Apple), Stripe.
+Phase 1 MVP. Implemented: JWT auth, Supabase Google OAuth, local logout, game session CRUD, participant tracking, join/leave, invites, friends, WebSocket broadcasts, result logging/confirmation, profile stat recalculation, and core frontend screens. Leaderboard UI, real payments, push notifications, venue profiles, and production infrastructure are out of Phase 1 or tracked separately as deployment gaps.
 
 See `/design-phases/PHASE_1.md` for the full build order and `/docs/TECHNICAL_DESIGN.md` for entity definitions and planned API spec.

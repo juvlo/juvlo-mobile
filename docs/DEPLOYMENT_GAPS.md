@@ -156,3 +156,48 @@ Features and infrastructure that are intentionally deferred during Phase 1 devel
 - App Store Connect and Google Play Console accounts set up
 - Privacy policy and terms of service (required by both stores)
 - Apple Developer Program enrollment ($99/yr) and Google Play enrollment ($25 one-time)
+
+---
+
+## 13. User Profile Cache Strategy
+
+**Current state:** The mobile app persists the authenticated account/profile in secure local storage with a 5-minute local TTL timestamp. The Profile screen refreshes from `GET /api/auth/me` when opened, and the manual refresh button force-refreshes and rewrites the local cache. This is enough for Phase 1, but there is no production-grade cache invalidation strategy for profile data across devices.
+
+**What needs to be built:**
+- Confirm or tune the production TTL for cached profile data across app sessions
+- Invalidate profile cache when stats change after result finalization
+- Invalidate profile cache when profile settings are added and edited
+- Consider a Redis-backed profile cache once Redis is provisioned, with explicit invalidation on profile/stat mutations
+
+**Dependency:** Redis from gap #4 if backend-side profile caching is introduced.
+
+---
+
+## 14. Account and Profile Settings
+
+**Current state:** Users can view their account and profile details, but they cannot edit them in the app.
+
+**What needs to be built:**
+- Change password
+- Update name
+- Update email address
+- Update username
+- Add validation for unique usernames and emails
+- Re-authenticate users before sensitive changes such as password or email updates
+
+**Important boundary:** User-editable settings must not allow direct changes to stats such as wins, games played, win rate, current streak, or best streak. Those values must continue to be derived from finalized game results only.
+
+---
+
+## 15. UUID Primary Keys
+
+**Current state:** Core entities use integer primary keys. This is fine for Phase 1 development, but production-facing IDs should avoid exposing predictable sequential identifiers.
+
+**What needs to be built:**
+- Migrate core entity IDs from integers to UUIDs
+- Update foreign-key columns and Prisma relations
+- Update API route params and frontend types from `number` to `string`
+- Audit invite links, session links, friend profiles, socket payloads, and cached auth/profile data for ID type assumptions
+- Add a safe migration plan for existing development or staging data
+
+**Dependency:** Do after the Phase 1 data model is stable, because this touches most backend and frontend contracts.
