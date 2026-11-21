@@ -94,7 +94,7 @@ export default function AuthScreen() {
 
     const error = params.get('error_description') || params.get('error');
     const accessToken = params.get('access_token');
-    const storedProvider = await SecureStore.getItemAsync(OAUTH_PROVIDER_KEY);
+    const storedProvider = SecureStore.getItem(OAUTH_PROVIDER_KEY);
     const provider = oauthProvider || (storedProvider === 'google' || storedProvider === 'apple' ? storedProvider : null);
 
     if (error) {
@@ -143,9 +143,8 @@ export default function AuthScreen() {
       finishSupabaseOAuth(url);
     });
 
-    Linking.getInitialURL().then(url => {
-      if (url) finishSupabaseOAuth(url);
-    });
+    const initialUrl = Linking.getLinkingURL();
+    if (initialUrl) finishSupabaseOAuth(initialUrl);
 
     return () => subscription.remove();
   }, [finishSupabaseOAuth]);
@@ -197,8 +196,8 @@ export default function AuthScreen() {
 
     setOauthProvider(provider);
     setIsLoading(true);
-    await SecureStore.setItemAsync(OAUTH_PROVIDER_KEY, provider);
-    await SecureStore.setItemAsync(OAUTH_REDIRECT_KEY, nextPath);
+    SecureStore.setItem(OAUTH_PROVIDER_KEY, provider);
+    SecureStore.setItem(OAUTH_REDIRECT_KEY, nextPath);
 
     const redirectTo = makeOAuthRedirectUri();
     const authUrl = `${supabaseUrl.replace(/\/$/, '')}/auth/v1/authorize?provider=${provider}&redirect_to=${encodeURIComponent(redirectTo)}`;

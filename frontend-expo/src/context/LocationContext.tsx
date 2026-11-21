@@ -30,7 +30,7 @@ export function LocationProvider({children}: {children: React.ReactNode}) {
   useEffect(() => {
     (async () => {
       try {
-        const stored = await SecureStore.getItemAsync(LOCATION_KEY);
+        const stored = SecureStore.getItem(LOCATION_KEY);
         if (stored) {
           const {coords: c, city: ct} = JSON.parse(stored);
           setCoords(c);
@@ -110,7 +110,7 @@ export function LocationProvider({children}: {children: React.ReactNode}) {
 
       setCoords(newCoords);
       setCity(newCity);
-      await SecureStore.setItemAsync(
+      SecureStore.setItem(
         LOCATION_KEY,
         JSON.stringify({coords: newCoords, city: newCity}),
       );

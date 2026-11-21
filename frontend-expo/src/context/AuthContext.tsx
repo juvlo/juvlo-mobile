@@ -47,8 +47,8 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
   useEffect(() => {
     (async () => {
       try {
-        const token = await SecureStore.getItemAsync(AUTH_TOKEN_KEY);
-        const session = await SecureStore.getItemAsync(AUTH_SESSION_KEY);
+        const token = SecureStore.getItem(AUTH_TOKEN_KEY);
+        const session = SecureStore.getItem(AUTH_SESSION_KEY);
         if (token && session) {
           const {account, profile} = JSON.parse(session);
           setAuth({token, account, profile});
@@ -63,8 +63,8 @@ export function AuthProvider({children}: {children: React.ReactNode}) {
 
   const login = useCallback(
     async (token: string, account: Account, profile: Profile | null) => {
-      await SecureStore.setItemAsync(AUTH_TOKEN_KEY, token);
-      await SecureStore.setItemAsync(AUTH_SESSION_KEY, JSON.stringify({account, profile}));
+      SecureStore.setItem(AUTH_TOKEN_KEY, token);
+      SecureStore.setItem(AUTH_SESSION_KEY, JSON.stringify({account, profile}));
       setAuth({token, account, profile});
     },
     [],

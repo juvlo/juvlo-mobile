@@ -29,7 +29,7 @@ export default function OAuthCallbackScreen() {
       const params = getOAuthParams(url);
       const error = params.get('error_description') || params.get('error');
       const accessToken = params.get('access_token');
-      const storedProvider = await SecureStore.getItemAsync(OAUTH_PROVIDER_KEY);
+      const storedProvider = SecureStore.getItem(OAUTH_PROVIDER_KEY);
       const provider: OAuthProvider | null =
         storedProvider === 'google' || storedProvider === 'apple' ? storedProvider : null;
 
@@ -53,22 +53,22 @@ export default function OAuthCallbackScreen() {
       }
 
       await login(data.token, data.account, data.profile);
-      const redirectPath = await SecureStore.getItemAsync(OAUTH_REDIRECT_KEY);
+      const redirectPath = SecureStore.getItem(OAUTH_REDIRECT_KEY);
       router.replace((redirectPath || '/(tabs)') as any);
     };
 
-    Linking.getInitialURL()
-      .then(url => {
+    (async () => {
+      try {
+        const url = Linking.getLinkingURL();
         if (!url) throw new Error('Missing OAuth callback URL.');
-        return completeOAuth(url);
-      })
-      .catch(error => {
+        await completeOAuth(url);
+      } catch (error: any) {
         if (active) setMessage(error.message || 'Could not complete sign in.');
-      })
-      .finally(async () => {
+      } finally {
         await SecureStore.deleteItemAsync(OAUTH_PROVIDER_KEY);
         await SecureStore.deleteItemAsync(OAUTH_REDIRECT_KEY);
-      });
+      }
+    })();
 
     return () => {
       active = false;
