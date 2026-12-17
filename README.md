@@ -4,6 +4,10 @@ A mobile app that helps board game players find and join real-life game nights h
 
 ---
 
+## Demo Video
+
+click this link for a demo [`(https://drive.google.com/file/d/19jCK3uLvmVVGknqe_3QJryQf6wf0Jqtv/view)`](https://drive.google.com/file/d/19jCK3uLvmVVGknqe_3QJryQf6wf0Jqtv/view)
+
 ## The Problem
 
 Board game players have no easy way to find games near them. Venues host game nights but struggle to fill seats. There's no way to track wins, build a reputation, or find local competition.
